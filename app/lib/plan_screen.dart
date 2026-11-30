@@ -15,16 +15,25 @@ import 'log.dart';
 import 'plan_stats_screen.dart';
 import 'plan_streak.dart';
 import 'plans.dart';
-import 'platform.dart' show openExternalUrl;
+import 'platform.dart' as platform;
 import 'weekday.dart';
 
 class PlanScreen extends StatefulWidget {
-  const PlanScreen({super.key, required this.store, this.now = DateTime.now, this.openUrl = openExternalUrl});
+  const PlanScreen({
+    super.key,
+    required this.store,
+    this.now = DateTime.now,
+    this.openUrl = platform.openExternalUrl,
+    this.takeFocusToday = platform.takeFocusToday,
+  });
   final PlanStore store;
   final DateTime Function() now;
 
   /// F-103 ▶ — 링크를 유튜브 앱으로 연다(테스트는 가짜를 넣는다). 열 앱이 없으면 false.
   final Future<bool> Function(String url) openUrl;
+
+  /// F-102 위젯을 눌러 열렸는가(한 번 물으면 지워진다) — 켤 때와 다시 앞으로 올 때 묻는다.
+  final Future<bool> Function() takeFocusToday;
 
   @override
   State<PlanScreen> createState() => _PlanScreenState();
@@ -52,6 +61,8 @@ class _PlanScreenState extends State<PlanScreen> with WidgetsBindingObserver {
   DateTime? _bubble; // 말풍선을 띄운 날짜
   PlanStreaks _streaks = PlanStreaks(const {}, const {}); // F-042 — build마다 다시 센다(체크·보류·휴일이 바꾼다)
 
+  final _dayCard = GlobalKey(); // F-102 위젯으로 열면 이 카드가 화면 맨 위로 온다
+
   PlanStore get s => widget.store;
 
   /// 매번 다시 잰다 — 화면을 켜 둔 채 자정을 넘겨도 오늘이 맞게.
@@ -65,6 +76,41 @@ class _PlanScreenState extends State<PlanScreen> with WidgetsBindingObserver {
     _loadReview(_sel);
     WidgetsBinding.instance.addObserver(this);
     s.addListener(_onPlansChanged);
+    unawaited(_checkFocusToday());
+  }
+
+  /// F-102 위젯을 눌러 열렸으면 오늘로 — 실패하면 로그만 남기고 보던 자리 그대로 둔다(앱은 계속 써야 한다).
+  Future<void> _checkFocusToday() async {
+    try {
+      if (await widget.takeFocusToday() && mounted) _focusToday();
+    } on Object catch (e, st) {
+      logError('위젯으로 열렸는지 묻기 실패', e, st);
+    }
+  }
+
+  /// 위에 쌓인 화면을 걷고 이달·오늘을 골라 오늘 목록을 화면 맨 위로.
+  void _focusToday() {
+    Navigator.of(context).popUntil((r) => r.isFirst);
+    final today = _today;
+    setState(() {
+      _month = DateTime(today.year, today.month);
+      _bubble = null;
+      if (_sel != today) {
+        // 이미 오늘이면 평가 칸을 다시 싣지 않는다 — 저장 중인 글을 옛 글로 덮지 않게.
+        _flushReview();
+        _sel = today;
+        _note = null;
+        _loadReview(today);
+      }
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final c = _dayCard.currentContext;
+      if (c == null) {
+        logWarn('오늘 목록 카드가 화면에 없음 — 스크롤하지 않음');
+        return;
+      }
+      unawaited(Scrollable.ensureVisible(c));
+    });
   }
 
   /// 설정(위에 쌓인 화면)에서 목록을 바꾸면 다시 그린다 — 이 화면은 맨 밑에 계속 떠 있다.
@@ -77,6 +123,7 @@ class _PlanScreenState extends State<PlanScreen> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused) _flushReview();
+    if (state == AppLifecycleState.resumed) unawaited(_checkFocusToday());
   }
 
   @override
@@ -222,7 +269,10 @@ class _PlanScreenState extends State<PlanScreen> with WidgetsBindingObserver {
         ),
         const AppMenu(current: AppMenuItem.plan),
       ]),
-      body: ListView(padding: const EdgeInsets.fromLTRB(12, 4, 12, 24), children: [
+      // 오늘 카드로 스크롤하려면(F-102) 화면 밖 카드도 만들어져 있어야 해 ListView가 아니다.
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         if (s.broken)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
@@ -237,13 +287,15 @@ class _PlanScreenState extends State<PlanScreen> with WidgetsBindingObserver {
         const SizedBox(height: 14),
         // 디자인 B: 고른 날 목록은 둥근 카드 한 장에
         Card(
+          key: _dayCard,
           margin: EdgeInsets.zero,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: _dayList(theme)),
           ),
         ),
-      ]),
+        ]),
+      ),
     );
   }
 

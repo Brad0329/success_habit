@@ -11,9 +11,14 @@ import 'package:flutter_test/flutter_test.dart';
 
 const _kt = 'android/app/src/main/kotlin/com/brad0329/chaerok/phone';
 
-/// 요약 JSON에 나올 수 있는 키 전부(바깥 키 + do/dont 안 키).
+/// 요약 JSON에 나올 수 있는 키 전부(바깥 키 + do/dont·items 안 키).
 Set<String> _keys(Map<String, Object?> m) => {
-      for (final e in m.entries) ...[e.key, if (e.value is Map) ...(e.value! as Map).keys.cast<String>()],
+      for (final e in m.entries) ...[
+        e.key,
+        if (e.value is Map) ...(e.value! as Map).keys.cast<String>(),
+        if (e.value is List)
+          for (final x in e.value! as List) ...(x as Map).keys.cast<String>(),
+      ],
     };
 
 void main() {
@@ -51,7 +56,7 @@ void main() {
     // 인자가 있는 호출(F-103 openUrl)도 잡게 — 이름 뒤가 `)`든 `,`든.
     final called = {for (final m in RegExp(r"invokeMethod<\w+>\('(\w+)'[,)]").allMatches(dart)) m.group(1)!};
     final handled = {for (final m in RegExp(r'"(\w+)" ->').allMatches(kt)) m.group(1)!};
-    expect(called, {'filesDir', 'refreshWidget', 'openUrl'}, reason: '정규식이 비어 통과하지 않게');
+    expect(called, {'filesDir', 'refreshWidget', 'openUrl', 'takeFocusToday'}, reason: '정규식이 비어 통과하지 않게');
     expect(handled, called);
   });
 
@@ -75,7 +80,7 @@ void main() {
 
   test('키별 값 타입 — Kotlin 읽기 함수가 기대하는 타입을 Dart가 쓴다(JSON 왕복 뒤)', () async {
     // Phase 007 B3: optInt는 소수를 조용히 자르고 optString은 숫자도 글로 바꾼다 — 타입이 어긋나도 오류가 안 난다.
-    const expected = {'str': 'String', 'optString': 'String', 'optBoolean': 'bool', 'optJSONObject': 'Map', 'optInt': 'int'};
+    const expected = {'str': 'String', 'optString': 'String', 'optBoolean': 'bool', 'optJSONObject': 'Map', 'optJSONArray': 'List', 'optInt': 'int'};
     final kt = File('$_kt/PlanWidget.kt').readAsStringSync();
     final reads = <String, String>{};
     for (final m in RegExp(r'\b(opt\w*|str)\("(\w+)"').allMatches(kt)) {
@@ -96,7 +101,7 @@ void main() {
       for (final day in [DateTime(2026, 10, 8), DateTime(2026, 10, 1)])
         jsonDecode(jsonEncode(widgetSummary(s, day))) as Map<String, Object?>,
     ];
-    String typeOf(Object v) => v is String ? 'String' : v is bool ? 'bool' : v is int ? 'int' : v is Map ? 'Map' : '${v.runtimeType}';
+    String typeOf(Object v) => v is String ? 'String' : v is bool ? 'bool' : v is int ? 'int' : v is Map ? 'Map' : v is List ? 'List' : '${v.runtimeType}';
     final seen = <String>{};
     void check(Map<String, Object?> m) {
       for (final e in m.entries) {
@@ -105,6 +110,11 @@ void main() {
         expect(typeOf(e.value!), want, reason: '키 ${e.key}');
         seen.add(e.key);
         if (e.value is Map) check((e.value! as Map).cast<String, Object?>());
+        if (e.value is List) {
+          for (final x in e.value! as List) {
+            check((x as Map).cast<String, Object?>());
+          }
+        }
       }
     }
 

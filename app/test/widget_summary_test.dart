@@ -52,44 +52,45 @@ void main() {
     expect(widgetSummary(broken, d(8))['empty'], true);
   });
 
-  test('🔥 = 연속이 가장 긴 항목(같으면 목록 앞) / 모두 0이면 null', () async {
+  List<String> rows(PlanStore s, DateTime day) => [
+        for (final m in widgetSummary(s, day)['items']! as List<Map<String, Object?>>)
+          '${m['warn'] == true ? '!' : ''}${m['title']} ${m['note']}',
+      ];
+
+  test('아래 칸: 어제 놓친 것(목록 순) 먼저 → 연속 적은 순(같으면 목록 순) / 보류는 없음', () async {
     final s = PlanStore(tmp, now: () => d(8));
-    await s.saveList([(null, '독서'), (null, '운동'), (null, '물')], d(5));
-    for (final k in [5, 6, 7]) {
-      await s.toggle(d(k), idOf(s, '운동'), d(8));
+    await s.saveList([
+      (null, '운동'), (null, '독서'), (null, '물'), (null, '일기'), (null, '산책'), (null, '회사'), (null, '청소'),
+    ], d(5));
+    Future<void> did(String title, List<int> days) async {
+      for (final k in days) {
+        await s.toggle(d(k), idOf(s, title), d(8));
+      }
     }
-    await s.toggle(d(7), idOf(s, '독서'), d(8));
-    expect(widgetSummary(s, d(8))['streak'], '🔥 운동 3일');
 
-    final t = Directory('${tmp.path}/b')..createSync();
-    final same = PlanStore(t, now: () => d(8));
-    await same.saveList([(null, '독서'), (null, '운동')], d(7));
-    await same.toggle(d(7), idOf(same, '독서'), d(8));
-    await same.toggle(d(7), idOf(same, '운동'), d(8));
-    expect(widgetSummary(same, d(8))['streak'], '🔥 독서 1일');
-
-    final u = Directory('${tmp.path}/c')..createSync();
-    final none = PlanStore(u, now: () => d(8));
-    await none.saveList([(null, '운동')], d(7));
-    expect(widgetSummary(none, d(8))['streak'], isNull);
+    await did('운동', [5, 6, 7]); // 3일
+    await did('독서', [5, 6]); // 7일 놓침 — 1회
+    await did('물', [5]); // 6·7일 놓침 — 2회
+    await did('일기', [5, 6, 7, 8]); // 4일(오늘도 함)
+    await did('산책', [5, 6, 8]); // 7일 놓쳤지만 오늘 했다 — 1일
+    await did('청소', [5, 6, 7]); // 3일 — 운동과 같으니 목록 순으로 뒤
+    await s.toggleHold(d(8), idOf(s, '회사'), d(8));
+    expect(rows(s, d(8)), ['!독서 어제 놓침', '!물 2회 연속 놓침', '산책 🔥 1일', '운동 🔥 3일', '청소 🔥 3일', '일기 🔥 4일']);
   });
 
-  test("직전 놓침 강조 2개 → '어제 놓침 2개' / 0개 → null", () async {
+  test('아래 칸: 첫날 아직 안 한 것은 0일 / 놓친 것이 없으면 연속 적은 순만', () async {
     final s = PlanStore(tmp, now: () => d(8));
-    await s.saveList([(null, '운동'), (null, '독서'), (null, '물')], d(7));
-    await s.toggle(d(7), idOf(s, '물'), d(8)); // 운동·독서는 7일에 놓침
-    expect(widgetSummary(s, d(8))['missed'], '어제 놓침 2개');
+    await s.saveList([(null, '운동'), (null, '독서')], d(8));
     await s.toggle(d(8), idOf(s, '운동'), d(8));
-    await s.toggle(d(8), idOf(s, '독서'), d(8));
-    expect(widgetSummary(s, d(8))['missed'], isNull);
+    expect(rows(s, d(8)), ['독서 0일', '운동 🔥 1일']);
   });
 
-  test('정체성 문장 2개 → 첫 문장 / 0개 → null', () async {
+  test('정체성 문장 2개 → 한 줄로 이음 / 0개 → null', () async {
     final s = PlanStore(tmp, now: () => d(8));
     await s.saveList([(null, '운동')], d(8));
     expect(widgetSummary(s, d(8))['identity'], isNull);
     await s.saveIdentities(['나는 운동하는 사람이다', '나는 읽는 사람이다']);
-    expect(widgetSummary(s, d(8))['identity'], '나는 운동하는 사람이다');
+    expect(widgetSummary(s, d(8))['identity'], '나는 운동하는 사람이다 · 나는 읽는 사람이다');
   });
 
   test('저장소가 알리면(체크·보류·휴일) 파일이 새 숫자로 / 같은 내용이면 쓰기 0 / 다시 그리기 호출', () async {

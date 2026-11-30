@@ -13,6 +13,7 @@ import android.util.Log
 import android.util.SizeF
 import android.view.View
 import android.widget.RemoteViews
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.text.SimpleDateFormat
@@ -21,9 +22,9 @@ import java.util.Locale
 
 /**
  * F-102 홈 화면 위젯(보기 전용). 앱(Dart `widget_summary.dart`)이 `files/widget/today.json`에 **보일 글 그대로** 쓰고,
- * 여기서는 읽어 그리기만 한다 — 계획 규칙을 다시 구현하지 않는다. 하는 판단은 날짜뿐(요약한 날이 오늘·어제인가, 날짜 글)과 DON'T만 있는 날의 작은 모양.
- * 크기를 바꾸면 모양이 바뀐다(Android 12 이상, 작은 모양·큰 모양). 11 이하는 큰 모양만.
- * 누르면 앱이 열린다. 자정에 다시 그리도록 정확하지 않은 알람 하나(권한 없음 — 몇 분 늦을 수 있다).
+ * 여기서는 읽어 그리기만 한다 — 계획 규칙을 다시 구현하지 않는다. 하는 판단은 날짜(요약한 날이 오늘·어제인가, 날짜 글)와 자리(몇 줄 들어가나)뿐.
+ * 크기를 바꾸면 모양이 바뀐다(Android 12 이상, 폭 [LARGE_WIDTH] 미만이면 작은 모양). 11 이하는 큰 모양만.
+ * 큰 모양 아래 칸은 남은 높이만큼 줄을 채운다. 누르면 앱의 오늘 목록이 열린다. 자정에 다시 그리도록 정확하지 않은 알람 하나(권한 없음 — 몇 분 늦을 수 있다).
  */
 class PlanWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
@@ -42,6 +43,12 @@ class PlanWidget : AppWidgetProvider() {
     companion object {
         private const val TAG = "PlanWidget"
 
+        /** 이 폭(dp)부터 큰 모양. 실측 2026-11-30: 2×2 = 211·264, 4×2 = 556(접는 폰). */
+        private const val LARGE_WIDTH = 300f
+
+        /** 큰 모양 아래 칸의 열 수. */
+        private const val COLUMNS = 2
+
         /** 앱이 요약을 새로 쓴 뒤 부른다(MainActivity 채널 "refreshWidget"). */
         fun refreshAll(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
@@ -51,11 +58,15 @@ class PlanWidget : AppWidgetProvider() {
 
         private fun draw(context: Context, manager: AppWidgetManager, id: Int) {
             val s = read(context)
-            val large = large(context, s)
+            val options = manager.getAppWidgetOptions(id)
             val views = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                RemoteViews(mapOf(SizeF(110f, 110f) to small(context, s), SizeF(220f, 110f) to large))
+                // 홈 화면이 알려 준 실제 크기마다 하나씩(접음·펼침·가로). 안 알려 주는 홈 화면이면 기본 크기 둘.
+                @Suppress("DEPRECATION")
+                val sizes = options.getParcelableArrayList<SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES)
+                val use = if (sizes.isNullOrEmpty()) listOf(SizeF(110f, 110f), SizeF(LARGE_WIDTH, 110f)) else sizes
+                RemoteViews(use.associateWith { if (it.width < LARGE_WIDTH) small(context, s) else large(context, s, it.height) })
             } else {
-                large
+                large(context, s, options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110).toFloat())
             }
             manager.updateAppWidget(id, views)
         }
@@ -96,7 +107,9 @@ class PlanWidget : AppWidgetProvider() {
         private fun isToday(s: JSONObject) = s.optString("date") == dayKey(Calendar.getInstance())
 
         private fun openApp(context: Context): PendingIntent = PendingIntent.getActivity(
-            context, 0, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            context, 0,
+            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .putExtra(MainActivity.EXTRA_FOCUS_TODAY, true),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 
@@ -119,7 +132,44 @@ class PlanWidget : AppWidgetProvider() {
             setTextViewText(label, part.optString("label"))
         }
 
-        private fun large(context: Context, s: JSONObject?): RemoteViews {
+        /** 큰 모양 아래 칸에 들어가는 줄 수 — 높이에서 위쪽(여백 50dp + 글 네 줄 74sp)을 뺀 나머지 / 한 줄 21sp. */
+        private fun rowsFor(context: Context, height: Float): Int {
+            val scale = context.resources.configuration.fontScale
+            return ((height - 50 - 74 * scale) / (21 * scale)).toInt().coerceAtLeast(0)
+        }
+
+        /** 큰 모양 아래 칸 — 앱이 정한 순서대로 두 열. 줄이 높이를 고르게 나눠 빈 공간이 없다. 자리가 모자라면 마지막 칸에 "외 N개". */
+        private fun fill(context: Context, v: RemoteViews, items: JSONArray?, maxRows: Int) {
+            v.removeAllViews(R.id.items)
+            val total = items?.length() ?: 0
+            val slots = maxRows * COLUMNS
+            val shown = if (total > slots) slots - 1 else total
+            if (items == null || shown <= 0) return
+            val cells = (0 until shown).map { items.getJSONObject(it) }
+            val used = if (total > slots) slots else shown
+            for (first in 0 until used step COLUMNS) {
+                val row = RemoteViews(context.packageName, R.layout.widget_row)
+                row.cell(R.id.title_a, R.id.note_a, context, cells.getOrNull(first), total - shown)
+                if (first + 1 < used) {
+                    row.cell(R.id.title_b, R.id.note_b, context, cells.getOrNull(first + 1), total - shown)
+                }
+                v.addView(R.id.items, row)
+            }
+        }
+
+        /** 한 칸. [item]이 null이면 "외 [more]개". */
+        private fun RemoteViews.cell(title: Int, note: Int, context: Context, item: JSONObject?, more: Int) {
+            if (item == null) {
+                setTextViewText(title, "외 ${more}개")
+                setTextColor(title, context.getColor(R.color.widget_sub))
+                return
+            }
+            setTextViewText(title, item.optString("title"))
+            setTextViewText(note, item.optString("note"))
+            if (item.optBoolean("warn")) setTextColor(note, context.getColor(R.color.widget_warn))
+        }
+
+        private fun large(context: Context, s: JSONObject?, height: Float): RemoteViews {
             val v = RemoteViews(context.packageName, R.layout.widget_large)
             v.setOnClickPendingIntent(R.id.widget_root, openApp(context))
             val today = Calendar.getInstance()
@@ -130,8 +180,7 @@ class PlanWidget : AppWidgetProvider() {
                 v.setViewVisibility(R.id.message, View.GONE)
                 v.bar(R.id.do_row, R.id.do_bar, R.id.do_label, s.optJSONObject("do"))
                 v.bar(R.id.dont_row, R.id.dont_bar, R.id.dont_label, s.optJSONObject("dont"))
-                v.text(R.id.streak, s.str("streak"))
-                v.text(R.id.missed, s.str("missed"))
+                fill(context, v, s.optJSONArray("items"), rowsFor(context, height))
                 return v
             }
             v.setViewVisibility(R.id.progress, View.GONE)
@@ -159,23 +208,12 @@ class PlanWidget : AppWidgetProvider() {
             v.setTextViewText(R.id.title, dayLabel(Calendar.getInstance()))
             val fresh = s != null && isToday(s) && !s.optBoolean("empty", true)
             if (!fresh) {
-                v.text(R.id.do_name, null)
-                v.setTextViewText(R.id.do_value, if (s != null && !isToday(s)) "새 하루" else "계획 넣기")
+                v.text(R.id.do_line, if (s != null && !isToday(s)) "새 하루" else "계획 넣기")
                 v.text(R.id.dont_line, null)
                 return v
             }
-            val d = s!!.optJSONObject("do")
-            val n = s.optJSONObject("dont")
-            if (d == null) {
-                // DON'T만 있는 날 — DON'T를 크게.
-                v.text(R.id.do_name, "DON'T")
-                v.setTextViewText(R.id.do_value, n?.optString("label") ?: "")
-                v.text(R.id.dont_line, null)
-                return v
-            }
-            v.text(R.id.do_name, "DO")
-            v.setTextViewText(R.id.do_value, d.optString("label"))
-            v.text(R.id.dont_line, n?.let { "DON'T ${it.optString("label")}" })
+            v.text(R.id.do_line, s!!.optJSONObject("do")?.let { "DO ${it.optString("label")}" })
+            v.text(R.id.dont_line, s.optJSONObject("dont")?.let { "DON'T ${it.optString("label")}" })
             return v
         }
 

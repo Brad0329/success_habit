@@ -16,13 +16,14 @@ class _Store extends PlanStore {
   final List<PlanItem> items;
   final saved = <(String, String)>[];
   final _mem = <String, String>{};
+  var failSaves = false;
 
   @override
   String? reviewOn(DateTime day) => _mem[dayKey(day)];
 
   @override
   Future<bool> saveReview(DateTime day, String text, DateTime today) async {
-    if (dayKey(day).compareTo(dayKey(today)) > 0) return false;
+    if (failSaves || dayKey(day).compareTo(dayKey(today)) > 0) return false;
     saved.add((dayKey(day), text));
     _mem[dayKey(day)] = text;
     return true;
@@ -347,5 +348,89 @@ void main() {
     nav.currentState!.pop();
     await t.pumpAndSettle();
     expect(find.text('나는 운동하는 사람이다'), findsOneWidget);
+  });
+
+  // F-102 바뀜(2026-11-30): 위젯을 누르면 오늘 목록으로. 신호는 네이티브가 주므로 가짜로 넣고, 앱이 다시 앞으로 오는 것은 생명 주기로 흉내 낸다.
+  group('F-102 위젯으로 열기', () {
+    late bool signal;
+    final nav = GlobalKey<NavigatorState>();
+
+    Future<_Store> open(WidgetTester t) async {
+      t.view.physicalSize = const Size(800, 460); // 달력도 오늘 카드도 화면보다 길다 — 오늘 목록은 아래에 숨는다
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      final s = _Store(tmp);
+      await t.pumpWidget(MaterialApp(
+        navigatorKey: nav,
+        home: PlanScreen(
+          store: s,
+          now: () => DateTime(2026, 11, 13, 21, 4),
+          takeFocusToday: () async {
+            final v = signal;
+            signal = false;
+            return v;
+          },
+        ),
+      ));
+      await t.pumpAndSettle();
+      return s;
+    }
+
+    Future<void> resume(WidgetTester t) async {
+      for (final st in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused]) {
+        t.binding.handleAppLifecycleStateChanged(st);
+      }
+      for (final st in [AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+        t.binding.handleAppLifecycleStateChanged(st);
+      }
+      await t.pumpAndSettle();
+    }
+
+    final card = find.byType(Card);
+    double bodyTop(WidgetTester t) => t.getRect(find.byType(SingleChildScrollView)).top;
+
+    testWidgets('처음 켤 때 신호가 있으면 오늘 카드가 본문 맨 위 / 없으면 달력부터', (t) async {
+      signal = false;
+      await open(t);
+      expect(t.getTopLeft(card).dy, greaterThan(460));
+      await t.pumpWidget(const SizedBox());
+      signal = true;
+      await open(t);
+      expect(t.getTopLeft(card).dy, moreOrLessEquals(bodyTop(t), epsilon: 1));
+      expect(find.text('11월 13일 (금) · 오늘'), findsOneWidget);
+    });
+
+    testWidgets('다른 달·다른 날을 고르고 설정을 연 채 돌아오면 → 설정이 걷히고 이달·오늘·오늘 카드 맨 위', (t) async {
+      signal = false;
+      await open(t);
+      await t.tap(find.text('12').first);
+      await t.pump();
+      await t.tap(find.byTooltip('이전 달'));
+      await t.pump();
+      expect(find.text('2026년 10월'), findsOneWidget);
+      nav.currentState!.push(MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('설정'))));
+      await t.pumpAndSettle();
+
+      await resume(t); // 신호 없음(아이콘으로 엶) — 그대로
+      expect(find.text('설정'), findsOneWidget);
+
+      signal = true;
+      await resume(t);
+      expect(find.text('설정'), findsNothing);
+      expect(find.text('2026년 11월'), findsOneWidget);
+      expect(find.text('11월 13일 (금) · 오늘'), findsOneWidget);
+      expect(t.getTopLeft(card).dy, moreOrLessEquals(bodyTop(t), epsilon: 1));
+    });
+
+    testWidgets('오늘을 보며 쓰던 평가 글은 위젯으로 돌아와도 그대로다', (t) async {
+      signal = true;
+      final s = await open(t);
+      await t.ensureVisible(find.byKey(const ValueKey('review-field')));
+      await t.enterText(find.byKey(const ValueKey('review-field')), '쓰는 중');
+      s.failSaves = true; // 저장이 안 된 글도 잃지 않는다
+      signal = true;
+      await resume(t);
+      expect(find.text('쓰는 중'), findsOneWidget);
+    });
   });
 }

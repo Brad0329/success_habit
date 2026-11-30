@@ -15,7 +15,7 @@ import 'plan_stats.dart' show ratePct;
 import 'plan_streak.dart';
 import 'plans.dart';
 
-const widgetSummaryVersion = 1;
+const widgetSummaryVersion = 2;
 
 /// 그날([today]) 위젯 요약. 계획이 없거나 깨진 파일이면 `empty`.
 Map<String, Object?> widgetSummary(PlanStore s, DateTime today) {
@@ -23,37 +23,40 @@ Map<String, Object?> widgetSummary(PlanStore s, DateTime today) {
   final base = <String, Object?>{
     'v': widgetSummaryVersion,
     'date': dayKey(day), // 날짜 글("11월 26일 (목)")은 위젯이 이 값으로 만든다
-    'identity': s.identities.isEmpty ? null : s.identities.first,
+    'identity': s.identities.isEmpty ? null : s.identities.join(' · '),
   };
   final items = s.broken ? null : s.itemsOn(day);
   if (items == null || items.isEmpty) return {...base, 'empty': true};
   final doSum = _part(s.summary(day, kind: PlanKind.doIt));
   final dontSum = _part(s.summary(day, kind: PlanKind.dont));
-  final streaks = planStreaks(s, day).today;
-  String? streak;
-  var best = 0;
-  var missed = 0;
-  for (final i in items) {
-    final st = streaks[i.id];
-    if (st == null) continue;
-    if (st.streak > best) {
-      best = st.streak;
-      streak = '🔥 ${i.title} ${st.streak}일';
-    }
-    if (st.misses > 0) missed++;
-  }
   return {
     ...base,
     'empty': false,
     'do': doSum,
     'dont': dontSum,
-    'streak': streak,
-    'missed': missed == 0 ? null : '어제 놓침 $missed개',
+    'items': _rows(items, planStreaks(s, day).today),
     'summary': [
       if (doSum != null) 'DO ${doSum['label']}',
       if (dontSum != null) "DON'T ${dontSum['label']}",
     ].join(' · '),
   };
+}
+
+/// 큰 위젯 아래 칸 — 어제 못한 것(목록 순) 먼저, 그다음 연속이 적은 순(같으면 목록 순). 보류([streaks]에 없음)는 뺀다.
+List<Map<String, Object?>> _rows(List<PlanItem> items, Map<String, PlanStreak> streaks) {
+  final due = [for (final i in items) if (streaks[i.id] != null) (item: i, st: streaks[i.id]!)];
+  final rest = [for (final (k, e) in due.indexed) if (e.st.misses == 0) (k: k, e: e)]
+    ..sort((a, b) {
+      final c = a.e.st.streak.compareTo(b.e.st.streak);
+      return c != 0 ? c : a.k.compareTo(b.k); // sort는 같은 값의 순서를 지켜 주지 않는다
+    });
+  return [
+    for (final e in due)
+      if (e.st.misses > 0)
+        {'title': e.item.title, 'note': e.st.misses == 1 ? '어제 놓침' : '${e.st.misses}회 연속 놓침', 'warn': true},
+    for (final r in rest)
+      {'title': r.e.item.title, 'note': r.e.st.streak > 0 ? '🔥 ${r.e.st.streak}일' : '0일', 'warn': false},
+  ];
 }
 
 /// (한 수, 전체) → {label, pct}. 그 종류가 그날 하나도 없으면(보류 포함 0개) null.
