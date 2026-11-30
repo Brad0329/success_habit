@@ -164,7 +164,7 @@ Flutter(안드로이드) 앱. 「채록 폰 전용판」(`chaerok_phone`)에서 
   tests/               ← 파이썬 테스트(훅·측정기·scripts)
   docs/                ← REQUIREMENTS.md, requirements/(기능 절), SCHEMA.md, playbooks/
   work_log/            ← plan.md
-  scripts/             ← 빌드·유틸 스크립트. app.py = 루트에서 flutter 명령을 app/ 안에서 대신 실행
+  scripts/             ← 빌드·유틸 스크립트. app.py = 루트에서 flutter 명령을 app/ 안에서 대신 실행, release.py = 릴리스 APK
   ```
   **이 트리 밖에 새 최상위 디렉토리/파일을 만들지 말 것.** 필요하면 사용자 확인 후 이 목록부터 갱신.
 - 설정/환경: 환경은 하나다(로컬·운영 구분 없음). `.env`에 둘 비밀정보가 없다 — 이 앱은 키·접속정보를 쓰지 않는다.
@@ -205,7 +205,7 @@ Flutter(안드로이드) 앱. 「채록 폰 전용판」(`chaerok_phone`)에서 
 "배포" = 폰에 APK 설치. **서명 키 = 이 PC 디버그 키의 사본**(`C:\Users\user\Documents\keys\success_habit\`, 2026-11-24 사용자 결정) —
 `app/android/key.properties`(커밋 금지)가 가리키고 디버그·릴리스 빌드 둘 다 이 키로 서명한다. 없으면 릴리스 빌드가 거부된다(새 PC면 사본을 옮기고 key.properties를 다시 쓴다).
 **폰에 깔린 앱과 서명 키가 다르면 덮어 설치가 거부된다 — 그때 앱을 지우면 계획이 사라지니 지우지 말고 사용자에게 묻는다.**
-남에게 줄 APK = `python scripts/app.py build apk --release` + `docs/설치_안내.md`.
+남에게 줄 APK = 버전 올리기(pubspec·`app_version.dart`) → `python scripts/release.py`(빌드·구글 드라이브 복사·대조 뒤 옛 성공습관 APK 삭제, 2026-11-30 사용자 결정) + `docs/설치_안내.md`.
 
 1. 검증 — **트랙별로 다르다**: 저위험은 커밋 때 사다리대로 한 것 위에 **아무것도 더 얹지 않는다**
    (로직이 바뀐 커밋이면 전체 1회가 이미 돌았다). 일반 트랙은 사다리의 일반 트랙 갈래 전부
