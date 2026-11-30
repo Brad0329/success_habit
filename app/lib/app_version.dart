@@ -2,7 +2,7 @@
 /// 새 의존성(package_info) 없이 상수로 둔다 — pubspec을 올리고 여기를 안 고치면 `help_screen_test`가 실패한다.
 library;
 
-const appVersion = '1.1.1+3';
+const appVersion = '1.2.0+4';
 
 /// "1.0.0+1" → "버전 1.0.0 (1)". 빌드 번호가 없으면 "버전 1.0.0".
 String versionLabel(String v) {

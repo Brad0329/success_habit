@@ -10,8 +10,9 @@ import 'app_menu.dart';
 import 'item_edit.dart' show TextInputDialog;
 import 'log.dart';
 import 'plans.dart';
+import 'recommend.dart';
 
-/// 설정 화면의 계획 줄 둘 — 평일 계획 · 주말·휴일 계획(F-031). 누르면 편집 화면.
+/// 설정 화면의 계획 줄 — 나는 이런 사람(F-039) · 평일 계획 · 주말·휴일 계획(F-031) · 추천(F-104). 누르면 그 화면.
 class PlanSettingsTile extends StatefulWidget {
   const PlanSettingsTile({super.key, required this.store});
   final PlanStore store;
@@ -59,6 +60,18 @@ class _PlanSettingsTileState extends State<PlanSettingsTile> {
       ),
       _tile('평일 계획', Icons.event_available, _summary(s.weekdayItems), false),
       _tile('주말·휴일 계획', Icons.weekend_outlined, _summary(s.weekendItems), true),
+      ListTile(
+        key: const ValueKey('recommend-tile'),
+        contentPadding: EdgeInsets.zero,
+        leading: const Icon(Icons.lightbulb_outline),
+        title: const Text("추천 DO · DON'T"),
+        subtitle: const Text('골라서 평일 계획에 넣기', maxLines: 1, overflow: TextOverflow.ellipsis),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () async {
+          await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => RecommendScreen(store: s)));
+          if (mounted) setState(() {});
+        },
+      ),
     ]);
   }
 }
