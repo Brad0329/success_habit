@@ -2,7 +2,7 @@ name: chaerok
 description: "성공습관 — 폰 하나로만 도는 계획 달력 앱"
 publish_to: 'none'
 
-version: 1.2.0+4
+version: 1.3.0+5
 
 environment:
   sdk: ^3.9.2
