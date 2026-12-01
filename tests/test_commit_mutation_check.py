@@ -1,7 +1,7 @@
 """커밋 메시지 변이 확인 훅(`.claude/hooks/commit_mutation_check.py`) 검증 — Phase 007 A3.
 
-테스트 파일을 넣거나 고친 커밋인데 메시지에 변이 확인 결과가 없거나(생략), 변이를 한 실행에 묶었으면(묶기 — 2026-11-27
-사용자 결정 "허용 안 함") 커밋을 막는다. 예문은 실제로 어긴 커밋(b34de40·3ef0ada / c2927be·f514b88)의 문장이다.
+테스트 파일을 넣거나 고친 커밋인데 메시지에 변이 확인 결과가 없거나, 고른 것을 건너뛰었거나(생략), 변이를 한 실행에 묶었으면(묶기 —
+2026-11-27 사용자 결정 "허용 안 함") 경고한다. 대상 0개·고르지 않은 것은 이유가 있으면 경고하지 않는다(2026-12-01 사용자 결정). 예문은 실제로 어긴 커밋(b34de40·3ef0ada / c2927be·f514b88)의 문장이다.
 
 실행: python -m pytest tests/test_commit_mutation_check.py
 """
@@ -52,11 +52,11 @@ def test_해당_없음_표시는_통과한다():
     assert problems(msg, PY_TEST) == []
 
 
-def test_해당_없음_뒤에_이유가_없으면_막는다():
+def test_해당_없음_뒤에_이유가_없으면_경고한다():
     assert problems("변이 확인 해당 없음:\n", PY_TEST) != []
 
 
-def test_한_실행에_묶으면_막는다():
+def test_한_실행에_묶으면_경고한다():
     # f514b88·c2927be의 문장.
     for msg in (
         "변이 확인: 메뉴 순서 뒤집기 + 경로 이름 바꾸기를 한 번에 넣어 전체 실행 → 4개 실패. 둘을 한 실행에 묶었다\n",
@@ -64,6 +64,41 @@ def test_한_실행에_묶으면_막는다():
     ):
         out = problems(msg, DART_TEST)
         assert any("묶기" in p for p in out), msg
+
+
+def test_대상_0개는_이유가_있으면_결과가_없어도_통과한다():
+    assert problems("검증: 전체 통과.\n- 변이 대상 0개: 화면 글 순서뿐 — 틀려도 눈에 보인다\n", DART_TEST) == []
+    wrapped = "검증: 전체 통과.\n- 변이 대상 0개:\n  화면 글 순서뿐이라 변이를 돌리지 않았다\n"
+    assert problems(wrapped, PY_TEST) == []
+
+
+def test_대상_0개_뒤에_이유가_없거나_0개가_아니면_경고한다():
+    assert problems("- 변이 대상 0개:\n\n- 전체 통과\n", DART_TEST) != []
+    assert problems("- 변이 대상 10개: 전부 통과\n", DART_TEST) != []
+
+
+def test_고르지_않은_것은_이유를_적으면_생략도_묶기도_아니다():
+    msg = ("- 변이 확인 1건: 옮기기에서 요일을 빼면 plans_test 실패\n"
+           "- (변이)로 고르지 않은 것: 표시 순서(plans.dart)는 눈에 보여 돌리지 않았다.\n")
+    assert problems(msg, DART_TEST) == []
+    assert problems("변이 확인 1건: 빼면 실패. 변이로 고르지 않은 것: 갈래 4개는 같은 피해라 한 기준으로 묶었다.\n", DART_TEST) == []
+
+
+def test_고른_것의_생략과_묶기는_0개나_고르지_않은_것을_적어도_경고한다():
+    for msg, kind in (
+        ("- 변이 대상 0개: 도구뿐.\n- 변이 둘을 한 실행에 돌려 실패를 봤다\n", "묶기"),
+        ("- 변이 대상 0개: 도구뿐. 고른 변이는 시간이 없어 생략\n", "생략"),
+        ("- (변이)로 고르지 않은 것: 표시 순서. 고른 것 중 옮기기는 생략했다\n", "생략"),
+        ("- 변이 확인을 하지 않았다\n- (변이)로 고르지 않은 것: 표시 순서\n", "생략"),
+    ):
+        assert any(kind in p for p in problems(msg, DART_TEST)), msg
+
+
+def test_고르지_않은_것만_적으면_결과가_없다():
+    # 고르지 않은 이유에 든 '실패'라는 낱말은 변이 결과가 아니다.
+    msg = "- (변이)로 고르지 않은 것: 표시 순서 — 틀리면 화면에서 실패가 보인다.\n"
+    out = problems(msg, DART_TEST)
+    assert len(out) == 1 and "결과가 없다" in out[0]
 
 
 def test_줄이_바뀌어도_한_문단으로_본다():

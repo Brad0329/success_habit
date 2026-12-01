@@ -25,6 +25,7 @@
 
 ## 테스트
 
+- **실패를 일부러 보는 실행은 파일 하나(`python scripts/app.py test test/foo_test.dart`).** 실측(2026-12-01, 207건): 전체 21.8~25.8초(3회), 파일 하나 5.1~11.0초(9회).
 - **`testWidgets` 안에서 진짜 파일 I/O를 `await`하면 타임아웃까지 매달린다.** FakeAsync가
   시계를 잡고 있어 영영 안 끝난다. 파일 준비는 동기 API(`createTempSync`·`writeAsStringSync`)로
   하거나 `tester.runAsync`로 감싼다. (같은 함정을 세 번 밟았다 — 증상이 "테스트가 그냥

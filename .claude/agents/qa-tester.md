@@ -15,7 +15,7 @@ tools: Read, Grep, Glob, Bash, Write
 - 왜: 셸 파일 쓰기와 `cd` 복합이 서브에이전트 승인 대기의 최대 원인이다(노하우_승인_대기_최소화 §4).
 
 ## 테스트 규약 (CLAUDE.md '테스트 규칙'과 같은 명령을 쓴다)
-- 자동화 테스트 실행: `python scripts/app.py test` (저장소 루트에서, 인자 없이 전체) + 훅·측정기·scripts·CLAUDE.md를 고쳤으면 루트에서 `python -m pytest tests/`
+- 자동화 테스트 실행: `python scripts/app.py test` (저장소 루트에서, 인자 없이 전체) + 파이썬은 CLAUDE.md '테스트 규칙'이 무엇을 고쳤나로 정한 것만(훅·`scripts/` 코드·`tests/`를 고쳤으면 루트에서 `python -m pytest tests/` 전체)
 - 정적 점검: `python scripts/app.py analyze` (저장소 루트에서 — flutter analyze + 복잡도 지표)
 - 통합 시나리오(사용자가 실제로 밟는 경로 — 앱 테스트가 실제 파일로 돈다): 계획 저장 → 달력·체크·보류·휴일 → 다시 열어
   `plans.json`·`reviews.json`에서 그대로 읽힘 / 옛 형식 저장본(키 없음) 읽기 / 깨진 파일은 덮어쓰기 0 / 저장 → 위젯 요약 `widget/today.json` 갱신
