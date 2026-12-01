@@ -170,7 +170,7 @@ class _VideoLinkDialogState extends State<VideoLinkDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-        title: Text('도움 동영상 — ${widget.title}'),
+        title: Text('도움 채널 및 동영상 — ${widget.title}'),
         content: SizedBox(
           width: double.maxFinite,
           child: TextField(
@@ -295,7 +295,7 @@ class _PlanEditScreenState extends State<PlanEditScreen> {
     final has = s.videoOf(id) != null;
     return IconButton(
       key: ValueKey('plan-video-$id'),
-      tooltip: '도움 동영상',
+      tooltip: '도움 채널 및 동영상',
       icon: Icon(has ? Icons.movie : Icons.movie_outlined,
           color: has ? theme.colorScheme.primary : theme.colorScheme.outlineVariant),
       onPressed: () => _editVideo(id, title),

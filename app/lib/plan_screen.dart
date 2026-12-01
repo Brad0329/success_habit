@@ -656,7 +656,7 @@ class _PlanScreenState extends State<PlanScreen> with WidgetsBindingObserver {
     return Row(mainAxisSize: MainAxisSize.min, children: [
       IconButton.filledTonal(
         key: ValueKey('play-${it.id}'),
-        tooltip: '도움 동영상 보기',
+        tooltip: '도움 채널 및 동영상 보기',
         visualDensity: VisualDensity.compact,
         icon: const Icon(Icons.play_arrow),
         onPressed: () => _play(url),

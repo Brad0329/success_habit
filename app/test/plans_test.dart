@@ -871,7 +871,7 @@ void main() {
       expect(find.byKey(const ValueKey('plan-video-p2')), findsNothing);
       await t.tap(find.byKey(const ValueKey('plan-video-p1')));
       await t.pumpAndSettle();
-      expect(find.text('도움 동영상 — 요가'), findsOneWidget);
+      expect(find.text('도움 채널 및 동영상 — 요가'), findsOneWidget);
       expect(find.byKey(const ValueKey('video-clear')), findsNothing); // 링크가 없으면 '지우기' 없음
       await t.enterText(find.byKey(const ValueKey('video-field')), link);
       await t.tap(find.byKey(const ValueKey('video-save')));
