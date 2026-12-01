@@ -142,14 +142,9 @@ void main() {
     expect(find.text('계획에 넣기 (1)'), findsOneWidget);
   });
 
-  testWidgets("설정 맨 아래 '추천 DO · DON'T' → 추천 화면 / 도움말 1절에 안내", (t) async {
+  testWidgets('숨김(2026-12-01): 설정·도움말에 추천이 없다', (t) async {
     await t.pumpWidget(MaterialApp(home: Scaffold(body: PlanSettingsTile(store: PlanStore(plans())))));
-    final tiles = t.widgetList<ListTile>(find.byType(ListTile)).toList();
-    expect((tiles.last.title! as Text).data, "추천 DO · DON'T");
-    await t.tap(find.byKey(const ValueKey('recommend-tile')));
-    await t.pumpAndSettle();
-    expect(find.byType(RecommendScreen), findsOneWidget);
-    final make = helpSections.firstWhere((x) => x.$1 == '1. 계획 만들기').$2;
-    expect(make.where((p) => p.contains("추천 DO · DON'T")).length, 1);
+    expect(find.textContaining('추천'), findsNothing);
+    expect(helpSections.expand((x) => x.$2).where((p) => p.contains('추천')), isEmpty);
   });
 }

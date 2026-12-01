@@ -10,7 +10,7 @@ import 'item_edit.dart' show TextInputDialog;
 import 'log.dart';
 import 'plan_dialogs.dart';
 import 'plans.dart';
-import 'recommend.dart';
+// import 'recommend.dart'; // F-104 숨김
 
 /// 설정 화면의 계획 줄 — 나는 이런 사람(F-039) · 계획(F-016·F-108) · 추천(F-104). 누르면 그 화면.
 class PlanSettingsTile extends StatefulWidget {
@@ -57,18 +57,19 @@ class _PlanSettingsTileState extends State<PlanSettingsTile> {
           if (mounted) setState(() {});
         },
       ),
-      ListTile(
-        key: const ValueKey('recommend-tile'),
-        contentPadding: EdgeInsets.zero,
-        leading: const Icon(Icons.lightbulb_outline),
-        title: const Text("추천 DO · DON'T"),
-        subtitle: const Text('골라서 계획에 넣기', maxLines: 1, overflow: TextOverflow.ellipsis),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () async {
-          await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => RecommendScreen(store: s)));
-          if (mounted) setState(() {});
-        },
-      ),
+      // F-104 숨김(2026-12-01 사용자) — 되살리려면 이 줄들·위 import·도움말 1절의 주석을 푼다.
+      // ListTile(
+      //   key: const ValueKey('recommend-tile'),
+      //   contentPadding: EdgeInsets.zero,
+      //   leading: const Icon(Icons.lightbulb_outline),
+      //   title: const Text("추천 DO · DON'T"),
+      //   subtitle: const Text('골라서 계획에 넣기', maxLines: 1, overflow: TextOverflow.ellipsis),
+      //   trailing: const Icon(Icons.chevron_right),
+      //   onTap: () async {
+      //     await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => RecommendScreen(store: s)));
+      //     if (mounted) setState(() {});
+      //   },
+      // ),
     ]);
   }
 }
