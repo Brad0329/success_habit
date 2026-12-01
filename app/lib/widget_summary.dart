@@ -53,7 +53,7 @@ List<Map<String, Object?>> _rows(List<PlanItem> items, Map<String, PlanStreak> s
   return [
     for (final e in due)
       if (e.st.misses > 0)
-        {'title': e.item.title, 'note': e.st.misses == 1 ? '어제 놓침' : '${e.st.misses}회 연속 놓침', 'warn': true},
+        {'title': e.item.title, 'note': e.st.misses == 1 ? missedOnceLabel(e.item) : '${e.st.misses}회 연속 놓침', 'warn': true},
     for (final r in rest)
       {'title': r.e.item.title, 'note': r.e.st.streak > 0 ? '🔥 ${r.e.st.streak}일' : '0일', 'warn': false},
   ];

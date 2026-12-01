@@ -48,6 +48,7 @@ void _walk(PlanStore store, DateTime from, DateTime to, DateTime today,
     final done = store.doneOn(d);
     final isToday = d == t;
     for (final i in items) {
+      if (store.isOneDay(d, i.id)) continue; // F-106 당일 계획은 연속이 없다
       final m = _mark(store, d, i, due, done, isToday);
       if (m == null) continue;
       onDay(d, i, m, runs.putIfAbsent(i.id, _Run.new), isToday);
@@ -65,6 +66,9 @@ void _apply(_Run r, _Mark m) {
     r.ok = 0;
   }
 }
+
+/// 직전 놓침 1회의 글 — F-105 요일을 고른 계획은 직전이 어제가 아니라서 '지난번 놓침'. 계획 화면과 위젯이 같이 쓴다.
+String missedOnceLabel(PlanItem i) => i.days == null ? '어제 놓침' : '지난번 놓침';
 
 /// F-042 '두 번 연속 빠지지 않기' — 이만큼 이어 놓치면 달력 칸에 점, 오늘 놓침이 이만큼 이어졌을 때만 오늘 목록에 강조.
 const missRunMark = 2;

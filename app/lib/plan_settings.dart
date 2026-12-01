@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'app_menu.dart';
 import 'item_edit.dart' show TextInputDialog;
 import 'log.dart';
+import 'plan_dialogs.dart';
 import 'plans.dart';
 import 'recommend.dart';
 
@@ -302,9 +303,46 @@ class _PlanEditScreenState extends State<PlanEditScreen> {
     );
   }
 
+  bool _onRest(PlanItem i) => s.weekendItems.any((w) => w.id == i.id);
+
+  /// F-105 이름 아래 요일 글자 단추 — 누르면 요일 창(2026-12-01 사용자 "글자 단추로").
+  Widget _daysButton(ThemeData theme, PlanItem item) => Align(
+        alignment: Alignment.centerLeft,
+        child: InkWell(
+          key: ValueKey('plan-days-${item.id}'),
+          borderRadius: BorderRadius.circular(6),
+          onTap: () => _editDays(item),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Text(
+              daysLabel(item, onRest: _onRest(item)),
+              style: theme.textTheme.bodySmall?.copyWith(
+                  color: item.days == null ? theme.colorScheme.outline : theme.colorScheme.primary),
+            ),
+          ),
+        ),
+      );
+
+  /// F-105 요일 창 — 저장·기본으로·취소.
+  Future<void> _editDays(PlanItem item) async {
+    final choice = await showDialog<DaysChoice>(
+      context: context,
+      builder: (_) => DaysDialog(item: item, onRest: _onRest(item)),
+    );
+    if (choice == null) return;
+    try {
+      final error = await s.saveDays(item.id, choice.days, widget.now());
+      if (mounted) setState(() => _error = error);
+    } on Object catch (e) {
+      logError('요일 저장 실패', e);
+      if (mounted) setState(() => _error = '저장하지 못했습니다');
+    }
+  }
+
   /// 한 묶음 — 제목 · 끌어서 순서 · 추가 칸.
   List<Widget> _section(ThemeData theme, PlanKind kind) {
     final rows = _rowsOf(kind);
+    final items = [for (final i in _items) if (i.kind == kind) i]; // rows와 같은 순서
     final dont = kind == PlanKind.dont;
     final weekdayIds = {for (final i in s.weekdayItems) i.id};
     return [
@@ -325,6 +363,7 @@ class _PlanEditScreenState extends State<PlanEditScreen> {
                 contentPadding: EdgeInsets.zero,
                 leading: ReorderableDragStartListener(index: k, child: const Icon(Icons.drag_indicator)),
                 title: Text(rows[k].$2),
+                subtitle: _daysButton(theme, items[k]),
                 trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                   if (!dont) _videoButton(theme, rows[k].$1!, rows[k].$2),
                   IconButton(

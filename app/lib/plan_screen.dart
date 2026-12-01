@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 
 import 'app_menu.dart';
 import 'log.dart';
+import 'plan_dialogs.dart';
 import 'plan_stats_screen.dart';
 import 'plan_streak.dart';
 import 'plans.dart';
@@ -212,6 +213,32 @@ class _PlanScreenState extends State<PlanScreen> with WidgetsBindingObserver {
     } on Object catch (e) {
       logError('도움 동영상 열기 실패', e);
       if (mounted) setState(() => _note = '동영상을 열지 못했습니다');
+    }
+  }
+
+  /// F-106 당일 계획 추가 창 — 창을 연 날에 넣는다(그새 자정이 지났으면 저장소가 거부).
+  Future<void> _addOneDay() async {
+    final day = _sel;
+    await showDialog<void>(
+      context: context,
+      builder: (_) => OneDayDialog(onAdd: (title, kind) async {
+        try {
+          return await s.addOneDay(day, title, kind, _today);
+        } on Object catch (e) {
+          logError('당일 계획 저장 실패', e);
+          return '저장하지 못했습니다';
+        }
+      }),
+    );
+  }
+
+  Future<void> _removeOneDay(PlanItem item) async {
+    try {
+      final ok = await s.removeOneDay(_sel, item.id, _today);
+      if (mounted) setState(() => _note = ok ? null : '당일 계획을 지우지 못했습니다');
+    } on Object catch (e) {
+      logError('당일 계획 지우기 실패', e);
+      if (mounted) setState(() => _note = '당일 계획을 지우지 못했습니다');
     }
   }
 
@@ -568,6 +595,17 @@ class _PlanScreenState extends State<PlanScreen> with WidgetsBindingObserver {
             child: Text(s.isHoliday(_sel) ? '휴일 해제' : '휴일로 지정'),
           ),
       ]),
+      if (_sel == _today && !s.broken)
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            key: const ValueKey('oneday-add'),
+            style: TextButton.styleFrom(padding: EdgeInsets.zero),
+            onPressed: _addOneDay,
+            icon: const Icon(Icons.add, size: 18),
+            label: const Text('당일 계획 추가'),
+          ),
+        ),
       const SizedBox(height: 4),
       if (items == null || items.isEmpty)
         Padding(
@@ -629,7 +667,9 @@ class _PlanScreenState extends State<PlanScreen> with WidgetsBindingObserver {
         contentPadding: warn ? const EdgeInsets.symmetric(horizontal: 4) : EdgeInsets.zero,
         tileColor: warn ? theme.colorScheme.errorContainer : null,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-        subtitle: _missText(theme, it, streak),
+        subtitle: s.isOneDay(_sel, it.id)
+            ? Text(_sel == _today ? '오늘만' : '이날만', style: theme.textTheme.bodySmall?.copyWith(color: dim))
+            : _missText(theme, it, streak),
         controlAffinity: ListTileControlAffinity.leading,
         value: !future && done,
         onChanged: future || s.broken || held ? null : (_) => _toggle(it),
@@ -651,6 +691,19 @@ class _PlanScreenState extends State<PlanScreen> with WidgetsBindingObserver {
     final tag = held
         ? Text('보류', style: theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.outline))
         : _fire(theme, it, streak);
+    // F-106 당일 계획은 오늘만 지울 수 있다(지난 날 기록은 그대로).
+    if (_sel == _today && s.isOneDay(_sel, it.id)) {
+      return Row(mainAxisSize: MainAxisSize.min, children: [
+        if (tag != null) tag,
+        IconButton(
+          key: ValueKey('oneday-remove-${it.id}'),
+          tooltip: '당일 계획 지우기',
+          visualDensity: VisualDensity.compact,
+          icon: const Icon(Icons.close, size: 18),
+          onPressed: s.broken ? null : () => _removeOneDay(it),
+        ),
+      ]);
+    }
     final url = it.kind == PlanKind.doIt ? s.videoOf(it.id) : null;
     if (url == null) return tag;
     return Row(mainAxisSize: MainAxisSize.min, children: [
@@ -669,7 +722,7 @@ class _PlanScreenState extends State<PlanScreen> with WidgetsBindingObserver {
   Widget? _missText(ThemeData theme, PlanItem it, PlanStreak? streak) {
     final n = streak?.misses ?? 0;
     if (n == 0) return null;
-    return Text(n == 1 ? '어제 놓침 — 오늘은 꼭' : '$n회 연속 놓침',
+    return Text(n == 1 ? '${missedOnceLabel(it)} — 오늘은 꼭' : '$n회 연속 놓침',
         key: ValueKey('miss-${it.id}'),
         style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onErrorContainer));
   }

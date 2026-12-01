@@ -43,6 +43,12 @@ final Map<String, _Case> _writers = {
   'saveWeekend': (setUp: _oneItem, act: (s) => s.saveWeekend([(null, '산책', PlanKind.doIt)], d(8))),
   'saveIdentities': (setUp: null, act: (s) => s.saveIdentities(['나는 운동하는 사람이다'])),
   'saveVideo': (setUp: _oneItem, act: (s) => s.saveVideo(_idOf(s, '운동'), 'https://youtu.be/abc')),
+  'saveDays': (setUp: _oneItem, act: (s) => s.saveDays(_idOf(s, '운동'), {1, 4}, d(8))),
+  'addOneDay': (setUp: _oneItem, act: (s) => s.addOneDay(d(8), '치과', PlanKind.doIt, d(8))),
+  'removeOneDay': (
+    setUp: (s, _) async => s.addOneDay(d(8), '치과', PlanKind.doIt, d(8)),
+    act: (s) => s.removeOneDay(d(8), s.itemsOn(d(8))!.single.id, d(8)),
+  ),
   'toggle': (setUp: _oneItem, act: (s) => s.toggle(d(8), _idOf(s, '운동'), d(8))),
   'toggleHold': (setUp: _oneItem, act: (s) => s.toggleHold(d(8), _idOf(s, '운동'), d(8))),
   'toggleHoliday': (setUp: _oneItem, act: (s) => s.toggleHoliday(d(8))),

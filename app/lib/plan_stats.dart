@@ -64,6 +64,7 @@ PlanStats planStats(PlanStore store, DateTime from, DateTime to, DateTime today)
     final done = store.doneOn(d);
     for (final i in items) {
       if (rest.contains(i.id)) continue; // 쉬는 날 기본 보류 — 해야 한 날도 보류한 날도 아니다
+      if (store.isOneDay(d, i.id)) continue; // F-106 당일 계획은 통계에 안 센다(2026-12-01 사용자)
       final s = byId.putIfAbsent(i.id, () => PlanStat(i))..item = i;
       if (due.contains(i.id)) {
         s.due++;

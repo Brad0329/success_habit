@@ -9,6 +9,8 @@
 /// F-031 평일·주말(휴일) 나누기 — 이력 칸의 `weekend`(주말에 하는 id, 주말 순서)가 있으면 나눈 칸.
 /// 쉬는 날(토·일·`holidays`) 목록 = 주말 계획 + 그 밖의 평일 계획(기본 보류 — `released`로 그날만 풀 수 있다),
 /// 평일 목록 = `weekday`가 true인 항목. `weekend`가 없는 옛 칸은 모든 날 같은 목록(지난 날 그대로).
+/// F-105 요일을 고른 항목(`days`)은 그 요일에만 — 토·일을 골랐으면 그날 보류 없이. 휴일로 지정한 평일은 위 규칙 그대로.
+/// F-106 당일 계획(`oneday`, 날짜 → 항목)은 그날 목록에만 — 달력·위젯 숫자에는 들고 통계·연속은 [PlanStore.isOneDay]로 뺀다.
 /// 로그에는 계획 이름을 남기지 않는다 — 건수만.
 /// F-024 하루 평가는 같은 폴더의 `reviews.json`(날짜 → 글). 로그에는 글자 수만.
 library;
@@ -16,7 +18,7 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart' show ChangeNotifier;
+import 'package:flutter/foundation.dart' show ChangeNotifier, listEquals;
 
 import 'app_paths.dart' show planFileName, reviewFileName;
 import 'atomic_file.dart';
@@ -28,6 +30,7 @@ const maxReviewChars = 1000; // F-024 하루 평가
 const maxIdentities = 3; // F-039 정체성 문장
 const maxIdentityChars = 40;
 const maxVideoUrlChars = 300; // F-103 도움 동영상 링크
+const maxOneDayItems = 10; // F-106 하루의 당일 계획
 
 /// F-103 받는 링크의 주소 — 유튜브만(유튜브 앱이 여는 주소).
 const videoHosts = {'youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be'};
@@ -49,7 +52,7 @@ enum PlanKind {
 }
 
 class PlanItem {
-  const PlanItem(this.id, this.title, [this.kind = PlanKind.doIt, this.weekday = true]);
+  const PlanItem(this.id, this.title, [this.kind = PlanKind.doIt, this.weekday = true, this.days]);
   final String id;
   final String title;
   final PlanKind kind;
@@ -57,14 +60,41 @@ class PlanItem {
   /// F-031 평일 계획인가 — false = 주말에만 넣은 항목(평일엔 안 보임).
   final bool weekday;
 
-  Map<String, Object?> toJson() => {'id': id, 'title': title, 'kind': kind.json, if (!weekday) 'weekday': false};
+  /// F-105 나타나는 요일([DateTime.weekday] 번호 — 월 1 … 일 7, 작은 순). null = 안 고름(평일·주말 규칙 그대로).
+  final List<int>? days;
+
+  /// F-105 그날 요일에 나타나는가.
+  bool appearsOn(DateTime day) => days?.contains(day.weekday) ?? true;
+
+  Map<String, Object?> toJson() => {
+        'id': id,
+        'title': title,
+        'kind': kind.json,
+        if (!weekday) 'weekday': false,
+        if (days != null) 'days': days,
+      };
 
   @override
   bool operator ==(Object other) =>
-      other is PlanItem && other.id == id && other.title == title && other.kind == kind && other.weekday == weekday;
+      other is PlanItem &&
+      other.id == id &&
+      other.title == title &&
+      other.kind == kind &&
+      other.weekday == weekday &&
+      listEquals(other.days, days);
 
   @override
-  int get hashCode => Object.hash(id, title, kind, weekday);
+  int get hashCode => Object.hash(id, title, kind, weekday, days == null ? null : Object.hashAll(days!));
+}
+
+/// F-105 파일의 `days` → 요일 번호. 키가 없으면 null, 비었거나 1~7 밖이거나 겹치면 FormatException(깨진 파일로 본다).
+List<int>? _parseDays(Object? v) {
+  if (v == null) return null;
+  final days = [for (final n in v as List) n as int]..sort();
+  if (days.isEmpty || days.toSet().length != days.length || days.first < 1 || days.last > 7) {
+    throw FormatException('모르는 요일: $v');
+  }
+  return days;
 }
 
 class _Version {
@@ -155,6 +185,7 @@ class PlanStore extends ChangeNotifier {
   final _holidays = <String>{}; // F-031 휴일로 지정한 평일
   final _identities = <String>[]; // F-039 정체성 문장(지금 값만, 0개면 파일에 키 없음)
   final _videos = <String, String>{}; // F-103 계획 id → 도움 동영상 링크(지금 값만, 0건이면 파일에 키 없음)
+  final _oneday = <String, List<PlanItem>>{}; // F-106 날짜 → 당일 계획(0건이면 파일에 키 없음)
   var _nextId = 1;
 
   /// 평일 DON'T를 주말 계획에 자동으로 넣기 시작한 날(SCHEMA 2026-11-24). null = 아직(옛 파일).
@@ -176,7 +207,7 @@ class PlanStore extends ChangeNotifier {
           [
             for (final it in m['items'] as List)
               PlanItem((it as Map)['id'] as String, it['title'] as String, PlanKind.parse(it['kind']),
-                  (it['weekday'] as bool?) ?? true),
+                  (it['weekday'] as bool?) ?? true, _parseDays(it['days'])),
           ],
           weekend == null ? null : [for (final id in weekend) id as String],
         ));
@@ -196,6 +227,11 @@ class PlanStore extends ChangeNotifier {
       _identities.addAll([for (final t in (j['identities'] as List?) ?? const []) t as String]);
       // F-103: 키가 없는 옛 파일 = 0건. 맵이 아니거나 값이 글이 아니면 캐스트가 던져 깨진 파일로 본다.
       ((j['videos'] as Map?) ?? const {}).forEach((k, v) => _videos[k as String] = v as String);
+      // F-106: 키가 없는 옛 파일 = 0건. 모양이 다르면 캐스트가 던져 깨진 파일로 본다.
+      ((j['oneday'] as Map?) ?? const {}).forEach((k, v) => _oneday[k as String] = [
+            for (final it in v as List)
+              PlanItem((it as Map)['id'] as String, it['title'] as String, PlanKind.parse(it['kind'])),
+          ]);
       _nextId = j['next_id'] as int;
       _dontRestFrom = j['dont_rest_from'] as String?;
     } on Object catch (e) {
@@ -209,6 +245,7 @@ class PlanStore extends ChangeNotifier {
       _missed.clear();
       _identities.clear();
       _videos.clear();
+      _oneday.clear();
       broken = true;
     }
   }
@@ -227,9 +264,19 @@ class PlanStore extends ChangeNotifier {
     return [for (final id in v.weekend ?? const <String>[]) if (byId[id] != null) byId[id]!];
   }
 
-  List<PlanItem> _defaultHeldOf(_Version v) {
-    final on = {...?v.weekend};
-    return [for (final i in v.items) if (i.weekday && !on.contains(i.id)) i];
+  /// 그날 [v] 칸의 (하는 항목, 기본 보류 항목) — F-031 평일·쉬는 날 규칙 + F-105 요일.
+  /// 요일을 고른 평일 계획은 고른 토·일에 보류 없이 주말 계획 다음에 온다(휴일로 지정한 평일은 기본 보류).
+  (List<PlanItem>, List<PlanItem>) _dayLists(_Version v, DateTime day) {
+    if (v.weekend == null) return ([for (final i in v.items) if (i.appearsOn(day)) i], const []);
+    if (!isRestDay(day)) return ([for (final i in v.items) if (i.weekday && i.appearsOn(day)) i], const []);
+    final active = [for (final i in _weekendOf(v)) if (i.appearsOn(day)) i];
+    final held = <PlanItem>[];
+    final onWeekend = v.weekend!.toSet();
+    for (final i in v.items) {
+      if (!i.weekday || onWeekend.contains(i.id) || !i.appearsOn(day)) continue;
+      (i.days != null && isWeekend(day) ? active : held).add(i);
+    }
+    return (active, held);
   }
 
   _Version? _versionOn(DateTime day) {
@@ -251,19 +298,23 @@ class PlanStore extends ChangeNotifier {
 
   /// 그날의 목록. 첫 목록을 넣기 전 날짜면 null("계획 없음").
   /// F-031 나눈 칸이면 평일 = 평일 계획, 쉬는 날 = 주말 계획 + 그 밖의 평일 계획(뒤쪽, 기본 보류).
+  /// F-106 당일 계획은 하는 항목 뒤(기본 보류 앞) — 첫 목록을 넣기 전이라도 당일 계획이 있으면 그것만의 목록.
   List<PlanItem>? itemsOn(DateTime day) {
     final v = _versionOn(day);
-    if (v == null) return null;
-    if (v.weekend == null) return List.unmodifiable(v.items);
-    if (!isRestDay(day)) return List.unmodifiable([for (final i in v.items) if (i.weekday) i]);
-    return List.unmodifiable([..._weekendOf(v), ..._defaultHeldOf(v)]);
+    final ones = _oneday[dayKey(day)] ?? const <PlanItem>[];
+    if (v == null) return ones.isEmpty ? null : List.unmodifiable(ones);
+    final (active, held) = _dayLists(v, day);
+    return List.unmodifiable([...active, ...ones, ...held]);
   }
+
+  /// F-106 그날의 당일 계획인가 — 통계·연속은 이것을 세지 않는다.
+  bool isOneDay(DateTime day, String id) => _oneday[dayKey(day)]?.any((i) => i.id == id) ?? false;
 
   /// F-031 그날 기본 보류인 항목 id(쉬는 날의 주말 계획 밖 평일 계획).
   Set<String> _defaultHeldOn(DateTime day) {
     final v = _versionOn(day);
-    if (v == null || v.weekend == null || !isRestDay(day)) return const {};
-    return {for (final i in _defaultHeldOf(v)) i.id};
+    if (v == null) return const {};
+    return {for (final i in _dayLists(v, day).$2) i.id};
   }
 
   /// 그날 체크한 항목 id(그날 목록에 있고 보류가 아닌 것만).
@@ -398,15 +449,40 @@ class PlanStore extends ChangeNotifier {
     return _save(all, order, today);
   }
 
+  /// F-105 오늘부터 지금 목록의 계획 [id]를 [days] 요일에만 나타나게 한다. null = 기본으로(평일·주말 규칙).
+  /// 주말에만 넣은 계획은 토·일만. 실패면 이유(파일은 그대로), 성공·변화 없음이면 null. 쓰기 실패는 되돌리고 다시 던진다.
+  Future<String?> saveDays(String id, Set<int>? days, DateTime today) async {
+    final at = current.indexWhere((i) => i.id == id);
+    if (at < 0) return '지금 목록에 없는 계획입니다';
+    if (days != null && days.isEmpty) return '요일을 하나 이상 고르세요';
+    final allowed = allowedDays(current[at]);
+    if (days != null && !allowed.containsAll(days)) return '고를 수 없는 요일입니다';
+    final index = {for (final (k, i) in current.indexed) i.id: k};
+    return _save(
+      [for (final i in current) (i.id, i.title, i.kind, i.weekday)],
+      [for (final w in weekendItems) index[w.id]!],
+      today,
+      days: {id: days == null ? null : (days.toList()..sort())},
+    );
+  }
+
+  /// F-105 고를 수 있는 요일 — 평일 계획은 모두, 주말에만 넣은 계획은 토·일.
+  static Set<int> allowedDays(PlanItem i) =>
+      i.weekday ? const {1, 2, 3, 4, 5, 6, 7} : const {DateTime.saturday, DateTime.sunday};
+
   /// [rows] = (id, 이름, 종류, 평일인가), [weekendIdx] = 주말 순서(rows 위치). 오늘부터 적용할 칸을 쓴다.
-  Future<String?> _save(List<(String?, String, PlanKind, bool)> rows, List<int> weekendIdx, DateTime today) async {
+  /// F-105 요일은 지금 값을 이어 가고, [days]에 든 id만 그 값으로 바꾼다.
+  Future<String?> _save(List<(String?, String, PlanKind, bool)> rows, List<int> weekendIdx, DateTime today,
+      {Map<String, List<int>?> days = const {}}) async {
     if (broken) return '계획 파일을 읽지 못해 저장할 수 없습니다';
     final titles = [for (final r in rows) r.$2.trim()];
     final error = validatePlanTitles(titles);
     if (error != null) return error;
     var next = _nextId;
+    final daysOf = {for (final i in current) i.id: i.days, ...days};
     final items = [
-      for (var k = 0; k < rows.length; k++) PlanItem(rows[k].$1 ?? 'p${next++}', titles[k], rows[k].$3, rows[k].$4),
+      for (var k = 0; k < rows.length; k++)
+        PlanItem(rows[k].$1 ?? 'p${next++}', titles[k], rows[k].$3, rows[k].$4, daysOf[rows[k].$1]),
     ];
     final weekend = [for (final k in weekendIdx) items[k].id];
     final last = _versions.isEmpty ? null : _versions.last;
@@ -495,7 +571,7 @@ class PlanStore extends ChangeNotifier {
     final k = dayKey(today);
     final added = last.from != k;
     if (added) {
-      _versions.add(_Version(k, [for (final i in last.items) PlanItem(i.id, i.title, i.kind)], []));
+      _versions.add(_Version(k, [for (final i in last.items) PlanItem(i.id, i.title, i.kind, true, i.days)], []));
     } else {
       last.weekend = [];
     }
@@ -552,6 +628,55 @@ class PlanStore extends ChangeNotifier {
     logInfo('휴일 ${on ? '지정' : '해제'}: $k');
     notifyListeners(); // 홈 화면 위젯이 알림으로 다시 쓴다(Phase 007 A1)
     return true;
+  }
+
+  /// F-106 오늘([day] = [today])에만 나타나는 당일 계획을 넣는다. 실패면 이유(파일은 그대로), 성공이면 null.
+  /// 쓰기 실패는 되돌리고 다시 던진다.
+  Future<String?> addOneDay(DateTime day, String title, PlanKind kind, DateTime today) async {
+    if (broken) return '계획 파일을 읽지 못해 저장할 수 없습니다';
+    final k = dayKey(day);
+    if (k != dayKey(today)) return '당일 계획은 오늘에만 넣을 수 있습니다';
+    final old = _oneday[k] ?? const <PlanItem>[];
+    if (old.length >= maxOneDayItems) return '당일 계획은 하루 $maxOneDayItems개까지';
+    final name = title.trim();
+    final error = validatePlanTitles([name]);
+    if (error != null) return error;
+    if ((itemsOn(day) ?? const <PlanItem>[]).any((i) => _norm(i.title) == _norm(name))) return '같은 이름이 있습니다';
+    _oneday[k] = [...old, PlanItem('p${_nextId++}', name, kind)];
+    try {
+      await _write();
+    } on Object {
+      _setOneDay(k, old); // 번호는 되돌리지 않는다 — 건너뛰어도 되고, 되돌리면 그새 나간 번호와 겹칠 수 있다
+      rethrow;
+    }
+    logInfo('당일 계획 넣음: $k ${old.length + 1}개');
+    notifyListeners();
+    return null;
+  }
+
+  /// F-106 오늘의 당일 계획을 지운다. 오늘이 아니거나 당일 계획이 아니거나 깨진 파일이면 false(쓰기 0) — 지난 날 기록은 그대로.
+  Future<bool> removeOneDay(DateTime day, String id, DateTime today) async {
+    final k = dayKey(day);
+    if (broken || k != dayKey(today) || !isOneDay(day, id)) return false;
+    final old = _oneday[k]!;
+    _setOneDay(k, [for (final i in old) if (i.id != id) i]);
+    try {
+      await _write();
+    } on Object {
+      _setOneDay(k, old);
+      rethrow;
+    }
+    logInfo('당일 계획 지움: $k ${old.length - 1}개');
+    notifyListeners();
+    return true;
+  }
+
+  void _setOneDay(String k, List<PlanItem> items) {
+    if (items.isEmpty) {
+      _oneday.remove(k);
+    } else {
+      _oneday[k] = items;
+    }
   }
 
   /// 체크·보류를 바꿀 수 있는 날·항목인가 — 깨진 파일·미래 날짜·계획 없는 날·목록에 없는 항목이면 false.
@@ -733,6 +858,8 @@ class PlanStore extends ChangeNotifier {
         },
         if (_identities.isNotEmpty) 'identities': List.of(_identities),
         if (_videos.isNotEmpty) 'videos': Map.of(_videos),
+        if (_oneday.isNotEmpty)
+          'oneday': {for (final e in _oneday.entries) e.key: [for (final i in e.value) i.toJson()]},
       });
 
   /// 임시 파일에 쓰고 바꿔치기 — 계획·평가 파일이 같이 쓴다(쓰기 지점 하나, file_writers_test).
