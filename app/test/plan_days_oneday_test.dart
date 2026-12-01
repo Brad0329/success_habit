@@ -12,19 +12,21 @@ import 'package:chaerok/widget_summary.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'old_plans_file.dart';
+
 // 10월 5~9일 = 월~금, 10·11일 = 토·일, 12일 = 월.
 DateTime d(int day) => DateTime(2026, 10, day);
 
 /// 저장 호출만 받아 적는 가짜 — 위젯 테스트의 가짜 시계 안에서는 파일 쓰기가 끝나지 않는다(plans_test 주석).
 class _Fake extends PlanStore {
   _Fake(super.dir, {super.now});
-  final savedDays = <(String, Set<int>?)>[];
+  final savedDays = <(String, Set<int>)>[];
   final added = <(String, String, PlanKind)>[];
   final removed = <String>[];
   String? answer;
 
   @override
-  Future<String?> saveDays(String id, Set<int>? days, DateTime today) async {
+  Future<String?> saveDays(String id, Set<int> days, DateTime today) async {
     savedDays.add((id, days));
     return null;
   }
@@ -56,12 +58,10 @@ void main() {
   List<String> titles(PlanStore s, int day) => [for (final i in s.itemsOn(d(day))!) i.title];
   String idOf(PlanStore s, String title) => s.current.firstWhere((i) => i.title == title).id;
 
-  /// 평일 운동·독서(DO)·야식(DON'T), 주말 등산 — 5일(월)부터.
+  /// 합치기 전 칸 — 평일 운동·독서(DO)·야식(DON'T, 주말에도), 주말 등산 — 5일(월)부터. 첫 저장(saveDays)이 합친다(F-108).
   Future<PlanStore> seed([int today = 9]) async {
-    final s = open(today);
-    await s.saveItems([(null, '운동', PlanKind.doIt), (null, '독서', PlanKind.doIt), (null, '야식', PlanKind.dont)], d(5));
-    await s.saveWeekend([(null, '등산', PlanKind.doIt), (idOf(s, '야식'), '야식', PlanKind.dont)], d(5));
-    return s;
+    writeOldPlans(file, from: '2026-10-05', weekday: ['운동', '독서'], dont: ['야식'], weekendOnly: ['등산'], onWeekend: ['야식']);
+    return open(today);
   }
 
   /// 손으로 쓴 파일 — 항목 하나에 [item] 키를 더하고, 최상위에 [top]을 더한다.
@@ -83,38 +83,50 @@ void main() {
       }
       final items = ((json()['lists']! as List).last as Map)['items'] as List;
       expect(items.firstWhere((i) => i['title'] == '운동')['days'], [1, 3, 5]);
-      expect(items.where((i) => (i as Map).containsKey('days')), hasLength(1));
+      expect((items.firstWhere((i) => i['title'] == '야식') as Map).containsKey('days'), isFalse);
     });
 
-    test('토를 고르면 토요일에 보류 없이(주말 계획 다음, 보류 앞), 일요일엔 없다', () async {
+    test('토를 고르면 토요일에 보류 없이(목록 순서), 월~금 계획은 보류로도 없다 / 일요일엔 없다', () async {
       final s = await seed(12);
       await s.saveDays(idOf(s, '독서'), {3, 6}, d(5));
-      expect(titles(s, 10), ['등산', '야식', '독서', '운동']);
-      expect(s.heldOn(d(10)), {idOf(s, '운동')});
+      expect(titles(s, 10), ['독서', '야식', '등산']);
+      expect(s.heldOn(d(10)), isEmpty);
       expect(await s.toggle(d(10), idOf(s, '독서'), d(12)), isTrue);
       expect(s.summary(d(10), kind: PlanKind.doIt), (1, 2));
-      expect(titles(s, 11), ['등산', '야식', '운동']);
+      expect(titles(s, 11), ['야식', '등산']);
     });
 
-    test('휴일로 지정한 평일은 주말 규칙 — 그 요일을 골랐으면 기본 보류, 안 골랐으면 없다', () async {
+    test('1.3.0이 쓴 칸(합치기 전 + 토를 고른 평일 계획): 토요일에 보류 없이, 휴일엔 기본 보류', () async {
+      writeOldPlans(file, from: '2026-10-05', weekday: ['운동', '독서'], weekendOnly: ['등산']);
+      file.writeAsStringSync(file.readAsStringSync().replaceFirst('"title":"독서"', '"title":"독서","days":[3,6]'));
+      final s = open();
+      expect(titles(s, 10), ['등산', '독서', '운동']);
+      expect(s.heldOn(d(10)), {'p1'});
+      await s.toggleHoliday(d(7));
+      expect(s.heldOn(d(7)), {'p1', 'p2'});
+    });
+
+    test('휴일로 지정한 평일: 토·일을 고른 것은 나타나고, 그 요일을 고른 나머지는 기본 보류, 안 고른 것은 없다', () async {
       final s = await seed();
       await s.saveDays(idOf(s, '운동'), {3}, d(5));
       await s.saveDays(idOf(s, '독서'), {4}, d(5));
       await s.toggleHoliday(d(7)); // 수
-      expect(titles(s, 7), ['등산', '야식', '운동']);
+      expect(titles(s, 7), ['야식', '등산', '운동']);
       expect(s.heldOn(d(7)), {idOf(s, '운동')});
     });
 
-    test("주말 계획에 든 DON'T도 요일을 따른다 / 주말에만 넣은 계획은 토·일만", () async {
+    test("DON'T도 요일을 따른다 / 주말에만 넣었던 계획도 어느 요일이든 고른다, 1~7 밖은 거부", () async {
       final s = await seed();
       await s.saveDays(idOf(s, '야식'), {1, 7}, d(5));
       expect(titles(s, 10), isNot(contains('야식')));
       expect(titles(s, 11), contains('야식'));
       expect(titles(s, 5), contains('야식'));
       final before = file.readAsStringSync();
-      expect(await s.saveDays(idOf(s, '등산'), {1, 6}, d(5)), '고를 수 없는 요일입니다');
+      expect(await s.saveDays(idOf(s, '등산'), {0, 6}, d(5)), '고를 수 없는 요일입니다');
+      expect(await s.saveDays(idOf(s, '등산'), {6, 8}, d(5)), '고를 수 없는 요일입니다');
       expect(file.readAsStringSync(), before);
-      expect(await s.saveDays(idOf(s, '등산'), {6}, d(5)), isNull);
+      expect(await s.saveDays(idOf(s, '등산'), {1, 6}, d(5)), isNull);
+      expect(titles(s, 5), contains('등산'));
       expect(titles(s, 10), contains('등산'));
       expect(titles(s, 11), isNot(contains('등산')));
     });
@@ -130,25 +142,26 @@ void main() {
       expect(json()['lists'], hasLength(2));
     });
 
-    test('기본으로(null) → 키가 빠지고 처음 규칙 / 같은 요일 다시 저장은 쓰기 0', () async {
+    test('일곱 요일 모두 → 매일(키가 빠짐) / 같은 요일 다시 저장은 쓰기 0', () async {
       final s = await seed();
       final run = idOf(s, '운동');
       await s.saveDays(run, {1}, d(5));
       file.setLastModifiedSync(DateTime(2020));
       await s.saveDays(run, {1}, d(5));
       expect(file.lastModifiedSync(), DateTime(2020));
-      await s.saveDays(run, null, d(5));
-      expect(file.readAsStringSync(), isNot(contains('"days"')));
-      expect(titles(s, 6), contains('운동'));
-      expect(s.heldOn(d(10)), contains(run));
+      await s.saveDays(run, {7, 1, 2, 3, 4, 5, 6}, d(5));
+      expect(open().current.firstWhere((i) => i.id == run).days, isNull);
+      for (final day in [6, 10, 11]) {
+        expect(titles(s, day), contains('운동'));
+      }
+      expect(s.heldOn(d(10)), isEmpty);
     });
 
-    test('이름·순서를 바꾸거나 평일·주말 편집을 해도 요일은 그대로', () async {
+    test('이름·순서를 바꿔도 요일은 그대로', () async {
       final s = await seed();
       final run = idOf(s, '운동');
       await s.saveDays(run, {1, 6}, d(5));
       await s.saveItems([(idOf(s, '독서'), '독서', PlanKind.doIt), (run, '달리기', PlanKind.doIt), (idOf(s, '야식'), '야식', PlanKind.dont)], d(6));
-      await s.saveWeekend([(null, '산책', PlanKind.doIt), (run, '달리기', PlanKind.doIt)], d(7));
       expect(open().current.firstWhere((i) => i.id == run).days, [1, 6]);
     });
 
@@ -199,22 +212,19 @@ void main() {
       expect(rows.firstWhere((r) => r['title'] == '독서')['note'], isNot('지난번 놓침'));
     });
 
-    test('글자 단추 — 안 고름 세 가지 · 고름은 일요일부터', () {
-      expect(daysLabel(const PlanItem('p', 'a'), onRest: false), '평일마다');
-      expect(daysLabel(const PlanItem('p', 'a'), onRest: true), '매일');
-      expect(daysLabel(const PlanItem('p', 'a', PlanKind.doIt, false), onRest: true), '주말·휴일마다');
-      expect(daysLabel(const PlanItem('p', 'a', PlanKind.doIt, true, [1, 3, 7]), onRest: false), '주 3회 · 일 월 수');
+    test("글자 단추 — 안 고름 = '매일', 고름은 일요일부터", () {
+      expect(daysLabel(const PlanItem('p', 'a')), '매일');
+      expect(daysLabel(const PlanItem('p', 'a', PlanKind.doIt, true, [1, 3, 7])), '주 3회 · 일 월 수');
     });
 
-    testWidgets('설정: 글자 단추 → 요일 창(월~금에서 시작) → 화·목 빼고 저장 / 모두 빼면 저장 꺼짐 / 주말 전용은 토·일만', (t) async {
+    testWidgets('설정: 글자 단추 → 요일 창(모두 골라짐 + 안내) → 화·목 빼고 저장 / 모두 빼면 저장 꺼짐 / 고른 계획은 고른 요일로 열림', (t) async {
       write();
       final s = _Fake(tmp);
       await t.pumpWidget(MaterialApp(home: PlanEditScreen(store: s, now: () => d(9))));
-      expect(find.text('평일마다'), findsOneWidget);
+      expect(find.text('매일'), findsOneWidget);
       await t.tap(find.byKey(const ValueKey('plan-days-p1')));
       await t.pumpAndSettle();
-      expect(find.text('주 5회 · 고른 요일에만 나타납니다'), findsOneWidget);
-      expect(find.byKey(const ValueKey('days-clear')), findsNothing);
+      expect(find.text('요일을 고르면 해당 요일만 나타납니다'), findsOneWidget);
       for (final n in [2, 4]) {
         await t.tap(find.byKey(ValueKey('day-$n')));
       }
@@ -222,11 +232,11 @@ void main() {
       await t.tap(find.byKey(const ValueKey('days-save')));
       await t.pumpAndSettle();
       expect(s.savedDays.single.$1, 'p1');
-      expect(s.savedDays.single.$2, {1, 3, 5});
+      expect(s.savedDays.single.$2, {1, 3, 5, 6, 7});
 
       await t.tap(find.byKey(const ValueKey('plan-days-p1')));
       await t.pumpAndSettle();
-      for (final n in [1, 2, 3, 4, 5]) {
+      for (final n in [1, 2, 3, 4, 5, 6, 7]) {
         await t.tap(find.byKey(ValueKey('day-$n')));
       }
       await t.pump();
@@ -234,12 +244,12 @@ void main() {
 
       await t.tap(find.text('취소'));
       await t.pumpAndSettle();
-      const weekendOnly = PlanItem('p2', '등산', PlanKind.doIt, false, [6]);
-      await t.pumpWidget(const MaterialApp(home: Scaffold(body: DaysDialog(item: weekendOnly, onRest: true))));
-      expect(find.byKey(const ValueKey('day-6')), findsOneWidget);
-      expect(find.byKey(const ValueKey('day-7')), findsOneWidget);
-      expect(find.byKey(const ValueKey('day-1')), findsNothing);
-      expect(find.byKey(const ValueKey('days-clear')), findsOneWidget);
+      const saturday = PlanItem('p2', '등산', PlanKind.doIt, false, [6]);
+      await t.pumpWidget(const MaterialApp(home: Scaffold(body: DaysDialog(item: saturday))));
+      await t.tap(find.byKey(const ValueKey('day-6'))); // 하나뿐이라 빼면 0개
+      await t.pump();
+      expect(find.text('요일을 하나 이상 고르세요'), findsOneWidget);
+      expect(find.byKey(const ValueKey('day-1')), findsOneWidget);
     });
   });
 

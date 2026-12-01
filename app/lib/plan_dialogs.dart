@@ -6,36 +6,24 @@ import 'package:flutter/material.dart';
 import 'plans.dart';
 import 'weekday.dart';
 
-/// F-105 계획 이름 아래 글자 단추 — 골랐으면 "주 3회 · 월 수 금", 안 골랐으면 지금 나타나는 날.
-/// [onRest] = 주말 계획에도 든 평일 계획(주말에도 보류 없이 나타난다).
-String daysLabel(PlanItem i, {required bool onRest}) {
+/// F-105 계획 이름 아래 글자 단추 — 골랐으면 "주 3회 · 월 수 금", 아니면 '매일'(F-108).
+String daysLabel(PlanItem i) {
   final days = i.days;
-  if (days == null) return i.weekday ? (onRest ? '매일' : '평일마다') : '주말·휴일마다';
+  if (days == null) return '매일';
   return '주 ${days.length}회 · ${[for (final n in sundayFirst) if (days.contains(n)) weekdayNameKo(n)].join(' ')}';
 }
 
-/// 요일 창의 답 — [days]가 null이면 '기본으로'.
-typedef DaysChoice = ({Set<int>? days});
-
-/// F-105 요일 창. 저장 = 고른 요일, 기본으로 = 요일 지우기, 취소 = null.
+/// F-105 요일 창 — 매일인 계획은 모두 골라진 채 열린다(F-108). 저장 = 고른 요일, 취소 = null.
 class DaysDialog extends StatefulWidget {
-  const DaysDialog({super.key, required this.item, required this.onRest});
+  const DaysDialog({super.key, required this.item});
   final PlanItem item;
-  final bool onRest;
 
   @override
   State<DaysDialog> createState() => _DaysDialogState();
 }
 
 class _DaysDialogState extends State<DaysDialog> {
-  late final _days = {...widget.item.days ?? _defaults};
-
-  /// 안 고른 계획은 지금 보류 없이 나타나는 요일에서 시작한다.
-  List<int> get _defaults => !widget.item.weekday
-      ? const [6, 7]
-      : widget.onRest
-          ? const [1, 2, 3, 4, 5, 6, 7]
-          : const [1, 2, 3, 4, 5];
+  late final _days = {...widget.item.days ?? sundayFirst};
 
   Widget _day(ThemeData theme, int n) {
     final on = _days.contains(n);
@@ -69,34 +57,24 @@ class _DaysDialogState extends State<DaysDialog> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final allowed = PlanStore.allowedDays(widget.item);
     return AlertDialog(
       title: Text('요일 — ${widget.item.title}'),
       content: SizedBox(
         width: double.maxFinite,
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            // 주말에만 넣은 계획은 두 칸뿐 — 일곱 칸일 때와 같은 크기로 왼쪽에.
-            for (final n in sundayFirst)
-              if (allowed.contains(n)) Expanded(child: _day(theme, n)),
-            for (var k = allowed.length; k < 7; k++) const Expanded(child: SizedBox.shrink()),
+            for (final n in sundayFirst) Expanded(child: _day(theme, n)),
           ]),
           const SizedBox(height: 10),
-          Text(_days.isEmpty ? '요일을 하나 이상 고르세요' : '주 ${_days.length}회 · 고른 요일에만 나타납니다',
+          Text(_days.isEmpty ? '요일을 하나 이상 고르세요' : '요일을 고르면 해당 요일만 나타납니다',
               style: theme.textTheme.bodySmall),
         ]),
       ),
       actions: [
-        if (widget.item.days != null)
-          TextButton(
-            key: const ValueKey('days-clear'),
-            onPressed: () => Navigator.of(context).pop<DaysChoice>((days: null)),
-            child: const Text('기본으로'),
-          ),
         TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('취소')),
         FilledButton(
           key: const ValueKey('days-save'),
-          onPressed: _days.isEmpty ? null : () => Navigator.of(context).pop<DaysChoice>((days: {..._days})),
+          onPressed: _days.isEmpty ? null : () => Navigator.of(context).pop({..._days}),
           child: const Text('저장'),
         ),
       ],

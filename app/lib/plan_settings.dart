@@ -1,7 +1,6 @@
 /// F-016 설정 → 매일 계획 편집(목업 ③, 2026-11-08 "이대로"). 추가·이름 바꾸기·지우기·끌어서 순서 — 바꿀 때마다 바로 저장.
 /// 바꾼 목록은 오늘부터 적용된다(지난 날은 그대로 — plans.dart). F-026 DO·DON'T 두 묶음, 순서는 묶음 안에서.
-/// F-031 평일 계획 · 주말·휴일 계획 두 편집 화면. 주말 편집은 새 항목을 맨 위에 넣는다.
-/// 보류된 평일 계획은 여기 보이지 않고 계획 화면 아래에 나오며, 길게 눌러 그날만 푼다(2026-11-22 사용자).
+/// F-108 편집 화면은 하나 — 언제 하는지는 이름 아래 글자(요일)로 정한다(2026-12-01 사용자, 평일·주말 두 화면을 합침).
 library;
 
 import 'package:flutter/material.dart';
@@ -13,7 +12,7 @@ import 'plan_dialogs.dart';
 import 'plans.dart';
 import 'recommend.dart';
 
-/// 설정 화면의 계획 줄 — 나는 이런 사람(F-039) · 평일 계획 · 주말·휴일 계획(F-031) · 추천(F-104). 누르면 그 화면.
+/// 설정 화면의 계획 줄 — 나는 이런 사람(F-039) · 계획(F-016·F-108) · 추천(F-104). 누르면 그 화면.
 class PlanSettingsTile extends StatefulWidget {
   const PlanSettingsTile({super.key, required this.store});
   final PlanStore store;
@@ -28,19 +27,6 @@ class _PlanSettingsTileState extends State<PlanSettingsTile> {
     final kinds = "DO ${items.where((i) => i.kind == PlanKind.doIt).length} · DON'T ${items.where((i) => i.kind == PlanKind.dont).length}";
     return [kinds, items.map((i) => i.title).join(', ')].join(' · ');
   }
-
-  Widget _tile(String title, IconData icon, String subtitle, bool weekend) => ListTile(
-        contentPadding: EdgeInsets.zero,
-        leading: Icon(icon),
-        title: Text(title),
-        subtitle: Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () async {
-          await Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => PlanEditScreen(store: widget.store, weekend: weekend)));
-          if (mounted) setState(() {});
-        },
-      );
 
   @override
   Widget build(BuildContext context) {
@@ -59,14 +45,24 @@ class _PlanSettingsTileState extends State<PlanSettingsTile> {
           if (mounted) setState(() {});
         },
       ),
-      _tile('평일 계획', Icons.event_available, _summary(s.weekdayItems), false),
-      _tile('주말·휴일 계획', Icons.weekend_outlined, _summary(s.weekendItems), true),
+      ListTile(
+        key: const ValueKey('plan-tile'),
+        contentPadding: EdgeInsets.zero,
+        leading: const Icon(Icons.event_available),
+        title: const Text('계획'),
+        subtitle: Text(_summary(s.current), maxLines: 1, overflow: TextOverflow.ellipsis),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () async {
+          await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PlanEditScreen(store: s)));
+          if (mounted) setState(() {});
+        },
+      ),
       ListTile(
         key: const ValueKey('recommend-tile'),
         contentPadding: EdgeInsets.zero,
         leading: const Icon(Icons.lightbulb_outline),
         title: const Text("추천 DO · DON'T"),
-        subtitle: const Text('골라서 평일 계획에 넣기', maxLines: 1, overflow: TextOverflow.ellipsis),
+        subtitle: const Text('골라서 계획에 넣기', maxLines: 1, overflow: TextOverflow.ellipsis),
         trailing: const Icon(Icons.chevron_right),
         onTap: () async {
           await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => RecommendScreen(store: s)));
@@ -199,11 +195,8 @@ class _VideoLinkDialogState extends State<VideoLinkDialog> {
 }
 
 class PlanEditScreen extends StatefulWidget {
-  const PlanEditScreen({super.key, required this.store, this.weekend = false, this.now = DateTime.now});
+  const PlanEditScreen({super.key, required this.store, this.now = DateTime.now});
   final PlanStore store;
-
-  /// F-031 true = 주말·휴일 계획 편집.
-  final bool weekend;
   final DateTime Function() now;
 
   @override
@@ -216,7 +209,6 @@ class _PlanEditScreenState extends State<PlanEditScreen> {
   String? _error;
 
   PlanStore get s => widget.store;
-  bool get _weekend => widget.weekend;
 
   @override
   void dispose() {
@@ -229,30 +221,25 @@ class _PlanEditScreenState extends State<PlanEditScreen> {
   /// 바뀐 목록을 저장한다. 실패면 이유를 보이고 목록은 그대로.
   Future<bool> _save(List<PlanRow> rows) async {
     try {
-      final now = widget.now();
-      final error = await (_weekend ? s.saveWeekend(rows, now) : s.saveItems(rows, now));
+      final error = await s.saveItems(rows, widget.now());
       setState(() => _error = error);
       return error == null;
     } on Object catch (e) {
-      logError('${_weekend ? '주말' : '평일'} 계획 저장 실패', e);
+      logError('계획 저장 실패', e);
       setState(() => _error = '저장하지 못했습니다');
       return false;
     }
   }
 
-  List<PlanItem> get _items => _weekend ? s.weekendItems : s.weekdayItems;
-
   /// 저장 순서 = DO 묶음 다음 DON'T 묶음(화면 순서와 같게).
-  List<PlanRow> _rowsOf(PlanKind kind) => [for (final i in _items) if (i.kind == kind) (i.id, i.title, i.kind)];
+  List<PlanRow> _rowsOf(PlanKind kind) => [for (final i in s.current) if (i.kind == kind) (i.id, i.title, i.kind)];
   List<PlanRow> _join(PlanKind kind, List<PlanRow> part) =>
       [for (final k in PlanKind.values) ...(k == kind ? part : _rowsOf(k))];
 
   Future<void> _addItem(PlanKind kind) async {
     final t = _add[kind]!.text.trim();
     if (t.isEmpty) return;
-    // F-031 주말 계획에 새로 넣은 것은 맨 위.
-    final rows = _weekend ? [(null, t, kind), ..._rowsOf(kind)] : [..._rowsOf(kind), (null, t, kind)];
-    if (await _save(_join(kind, rows))) _add[kind]!.clear();
+    if (await _save(_join(kind, [..._rowsOf(kind), (null, t, kind)]))) _add[kind]!.clear();
   }
 
   Future<void> _rename(PlanKind kind, int k) async {
@@ -303,8 +290,6 @@ class _PlanEditScreenState extends State<PlanEditScreen> {
     );
   }
 
-  bool _onRest(PlanItem i) => s.weekendItems.any((w) => w.id == i.id);
-
   /// F-105 이름 아래 요일 글자 단추 — 누르면 요일 창(2026-12-01 사용자 "글자 단추로").
   Widget _daysButton(ThemeData theme, PlanItem item) => Align(
         alignment: Alignment.centerLeft,
@@ -315,7 +300,7 @@ class _PlanEditScreenState extends State<PlanEditScreen> {
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 6),
             child: Text(
-              daysLabel(item, onRest: _onRest(item)),
+              daysLabel(item),
               style: theme.textTheme.bodySmall?.copyWith(
                   color: item.days == null ? theme.colorScheme.outline : theme.colorScheme.primary),
             ),
@@ -323,15 +308,12 @@ class _PlanEditScreenState extends State<PlanEditScreen> {
         ),
       );
 
-  /// F-105 요일 창 — 저장·기본으로·취소.
+  /// F-105 요일 창 — 저장·취소.
   Future<void> _editDays(PlanItem item) async {
-    final choice = await showDialog<DaysChoice>(
-      context: context,
-      builder: (_) => DaysDialog(item: item, onRest: _onRest(item)),
-    );
-    if (choice == null) return;
+    final days = await showDialog<Set<int>>(context: context, builder: (_) => DaysDialog(item: item));
+    if (days == null) return;
     try {
-      final error = await s.saveDays(item.id, choice.days, widget.now());
+      final error = await s.saveDays(item.id, days, widget.now());
       if (mounted) setState(() => _error = error);
     } on Object catch (e) {
       logError('요일 저장 실패', e);
@@ -342,9 +324,8 @@ class _PlanEditScreenState extends State<PlanEditScreen> {
   /// 한 묶음 — 제목 · 끌어서 순서 · 추가 칸.
   List<Widget> _section(ThemeData theme, PlanKind kind) {
     final rows = _rowsOf(kind);
-    final items = [for (final i in _items) if (i.kind == kind) i]; // rows와 같은 순서
+    final items = [for (final i in s.current) if (i.kind == kind) i]; // rows와 같은 순서
     final dont = kind == PlanKind.dont;
-    final weekdayIds = {for (final i in s.weekdayItems) i.id};
     return [
       Text(dont ? "DON'T" : 'DO', style: theme.textTheme.titleSmall),
       Text(dont ? '안 하기 — 지킨 날 체크' : '하기 — 한 날 체크', style: theme.textTheme.bodySmall),
@@ -368,19 +349,11 @@ class _PlanEditScreenState extends State<PlanEditScreen> {
                   if (!dont) _videoButton(theme, rows[k].$1!, rows[k].$2),
                   IconButton(
                       tooltip: '이름 바꾸기', icon: const Icon(Icons.edit_outlined), onPressed: () => _rename(kind, k)),
-                  // F-031 주말 편집에서 편입한 평일 계획은 지우지 않고 보류로 되돌린다.
-                  if (_weekend && weekdayIds.contains(rows[k].$1))
-                    IconButton(
-                      tooltip: '보류로 되돌리기',
-                      icon: const Icon(Icons.pause_circle_outline),
-                      onPressed: () => _save(_join(kind, rows..removeAt(k))),
-                    )
-                  else
-                    IconButton(
-                      tooltip: '지우기',
-                      icon: const Icon(Icons.delete_outline),
-                      onPressed: () => _save(_join(kind, rows..removeAt(k))),
-                    ),
+                  IconButton(
+                    tooltip: '지우기',
+                    icon: const Icon(Icons.delete_outline),
+                    onPressed: () => _save(_join(kind, rows..removeAt(k))),
+                  ),
                 ]),
               ),
             ),
@@ -393,7 +366,7 @@ class _PlanEditScreenState extends State<PlanEditScreen> {
             key: ValueKey('plan-add-${kind.json}'),
             controller: _add[kind],
             decoration: InputDecoration(
-              hintText: dont ? '새 DON\'T (예: 야식 안 먹기)' : (_weekend ? '새 DO (예: 등산)' : '새 DO (예: 물 2L 마시기)'),
+              hintText: dont ? '새 DON\'T (예: 야식 안 먹기)' : '새 DO (예: 물 2L 마시기)',
               isDense: true,
               border: const OutlineInputBorder(),
             ),
@@ -412,16 +385,11 @@ class _PlanEditScreenState extends State<PlanEditScreen> {
     final theme = Theme.of(context);
     final small = theme.textTheme.bodySmall;
     return Scaffold(
-      appBar: AppBar(title: Text(_weekend ? '주말·휴일 계획' : '평일 계획'), actions: const [AppMenu()]),
+      appBar: AppBar(title: const Text('계획'), actions: const [AppMenu()]),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         if (s.broken)
           Text('계획 파일을 읽지 못했습니다 — 저장을 막아 두었습니다',
               style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.error)),
-        if (_weekend) ...[
-          Text('토·일과 계획 화면에서 휴일로 지정한 날에 씁니다. 여기 넣은 계획은 그날 맨 위에 보이고, 평일 계획은 그 아래에 보류로 보입니다(길게 누르면 그날만 활성화).',
-              style: small),
-          const SizedBox(height: 12),
-        ],
         ..._section(theme, PlanKind.doIt),
         const Divider(height: 32),
         ..._section(theme, PlanKind.dont),
@@ -431,7 +399,7 @@ class _PlanEditScreenState extends State<PlanEditScreen> {
             child: Text(_error!, style: small?.copyWith(color: theme.colorScheme.error)),
           ),
         const SizedBox(height: 12),
-        Text('${s.current.length}개 · 평일·주말을 합쳐 최대 $maxPlanItems개', style: small),
+        Text('${s.current.length}개 · 최대 $maxPlanItems개', style: small),
         const SizedBox(height: 4),
         Text('바꾼 목록은 오늘부터 적용됩니다. 지난 날의 계획과 체크는 그대로 남습니다.', style: small),
       ]),

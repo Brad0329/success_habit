@@ -1,5 +1,5 @@
-/// F-104 추천 DO · DON'T — 고정 목록에서 골라 평일 계획에 한 번에 넣는다(목업 2026-11-30 "여러 개 골라 한 번에").
-/// 저장은 기존 평일 계획 저장([PlanStore.saveItems]) 하나 — 저장 형식은 그대로다.
+/// F-104 추천 DO · DON'T — 고정 목록에서 골라 계획에 한 번에 넣는다(목업 2026-11-30 "여러 개 골라 한 번에").
+/// 저장은 기존 계획 저장([PlanStore.saveItems]) 하나 — 저장 형식은 그대로다.
 library;
 
 import 'package:flutter/material.dart';
@@ -117,13 +117,13 @@ class _RecommendScreenState extends State<RecommendScreen> {
 
   PlanStore get s => widget.store;
 
-  /// 지금 있는 계획 이름 열쇠 → 평일 계획인가(false = 주말에만).
-  Map<String, bool> get _have => {for (final i in s.current) planNameKey(i.title): i.weekday};
+  /// 지금 있는 계획 이름 열쇠.
+  Set<String> get _have => {for (final i in s.current) planNameKey(i.title)};
 
-  /// 기존 평일 계획 뒤에 고른 것을 추천 목록 순서로 — DO 묶음 다음 DON'T 묶음(평일 편집 화면과 같은 순서).
+  /// 기존 계획 뒤에 고른 것을 추천 목록 순서로 — DO 묶음 다음 DON'T 묶음(편집 화면과 같은 순서).
   List<PlanRow> _rows() => [
         for (final k in PlanKind.values) ...[
-          for (final i in s.weekdayItems)
+          for (final i in s.current)
             if (i.kind == k) (i.id, i.title, i.kind),
           for (final (_, items) in recommendedOf(k))
             for (final (title, _) in items)
@@ -145,7 +145,7 @@ class _RecommendScreenState extends State<RecommendScreen> {
     setState(() {
       _saving = false;
       _error = error != null;
-      _note = error ?? '$n개를 평일 계획에 넣었습니다';
+      _note = error ?? '$n개를 계획에 넣었습니다';
       if (error == null) _picked.clear();
     });
   }
@@ -155,19 +155,15 @@ class _RecommendScreenState extends State<RecommendScreen> {
         _note = null;
       });
 
-  Widget _tile(ThemeData theme, Recommended r, bool? weekday) {
+  Widget _tile(ThemeData theme, Recommended r, bool have) {
     final (title, minutes) = r;
-    final label = weekday == null
-        ? (minutes == null ? null : '$minutes분')
-        : weekday
-            ? '평일 계획에 있음'
-            : '주말 계획에 있음';
+    final label = have ? '계획에 있음' : (minutes == null ? null : '$minutes분');
     return CheckboxListTile(
       key: ValueKey('recommend-$title'),
       contentPadding: EdgeInsets.zero,
       controlAffinity: ListTileControlAffinity.leading,
-      value: weekday != null || _picked.contains(title),
-      onChanged: weekday != null || s.broken || _saving ? null : (_) => _toggle(title),
+      value: have || _picked.contains(title),
+      onChanged: have || s.broken || _saving ? null : (_) => _toggle(title),
       title: Text(title),
       secondary: label == null
           ? null
@@ -186,11 +182,11 @@ class _RecommendScreenState extends State<RecommendScreen> {
         if (s.broken)
           Text('계획 파일을 읽지 못했습니다 — 저장을 막아 두었습니다',
               style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.error)),
-        Text('마음에 드는 것을 고른 뒤 아래 버튼을 누르면 평일 계획에 들어갑니다. 처음에는 한두 개만 고르는 것이 좋습니다.', style: small),
+        Text('마음에 드는 것을 고른 뒤 아래 버튼을 누르면 계획에 들어갑니다. 처음에는 한두 개만 고르는 것이 좋습니다.', style: small),
         const SizedBox(height: 4),
-        Text('여기 없는 계획도 설정 → 평일 계획에서 자유롭게 넣고, 이름 바꾸기·순서·지우기를 할 수 있습니다.', style: small),
+        Text('여기 없는 계획도 설정 → 계획에서 자유롭게 넣고, 이름·요일 바꾸기와 순서·지우기를 할 수 있습니다.', style: small),
         const SizedBox(height: 4),
-        Text('지금 ${s.current.length}개 · 평일·주말을 합쳐 최대 $maxPlanItems개', style: small),
+        Text('지금 ${s.current.length}개 · 최대 $maxPlanItems개', style: small),
         const SizedBox(height: 10),
         Wrap(spacing: 6, children: [
           for (final k in PlanKind.values)
@@ -205,7 +201,7 @@ class _RecommendScreenState extends State<RecommendScreen> {
             padding: const EdgeInsets.only(top: 14, bottom: 2),
             child: Text(group, style: theme.textTheme.titleSmall),
           ),
-          for (final r in items) _tile(theme, r, have[planNameKey(r.$1)]),
+          for (final r in items) _tile(theme, r, have.contains(planNameKey(r.$1))),
         ],
       ]),
       bottomNavigationBar: SafeArea(
@@ -220,7 +216,7 @@ class _RecommendScreenState extends State<RecommendScreen> {
             FilledButton(
               key: const ValueKey('recommend-add'),
               onPressed: _picked.isEmpty || s.broken || _saving ? null : _add,
-              child: Text('평일 계획에 넣기 (${_picked.length})'),
+              child: Text('계획에 넣기 (${_picked.length})'),
             ),
           ]),
         ),

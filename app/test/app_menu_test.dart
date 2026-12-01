@@ -73,7 +73,7 @@ void main() {
     expect(back, ['계획 화면', '바닥']);
   });
 
-  testWidgets('조립: 맨 밑 화면이 계획이고 메뉴는 계획(잠김)·설정·도움말 / 설정에 계획 두 줄 / 설정에서 계획을 고르면 맨 밑으로', (t) async {
+  testWidgets('조립: 맨 밑 화면이 계획이고 메뉴는 계획(잠김)·설정·도움말 / 설정에 계획 한 줄 / 설정에서 계획을 고르면 맨 밑으로', (t) async {
     final tmp = Directory.systemTemp.createTempSync('chaerok_menu');
     addTearDown(() => tmp.deleteSync(recursive: true));
     initLog(tmp);
@@ -86,8 +86,7 @@ void main() {
     await t.tap(find.text('설정').last);
     await t.pumpAndSettle();
     expect(find.byType(SettingsScreen), findsOneWidget);
-    expect(find.text('평일 계획'), findsOneWidget);
-    expect(find.text('주말·휴일 계획'), findsOneWidget);
+    expect(find.byKey(const ValueKey('plan-tile')), findsOneWidget); // F-108 계획 줄 하나
     await pick(t, '계획');
     expect(find.byType(SettingsScreen), findsNothing);
     expect(find.byType(PlanScreen), findsOneWidget);

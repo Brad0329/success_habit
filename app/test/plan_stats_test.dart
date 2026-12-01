@@ -9,6 +9,8 @@ import 'package:chaerok/plans.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'old_plans_file.dart';
+
 // 10월 5~9일 = 월~금, 10·11일 = 토·일.
 DateTime d(int day) => DateTime(2026, 10, day);
 
@@ -67,8 +69,8 @@ void main() {
   });
 
   test('쉬는 날 기본 보류인 평일 계획은 안 세고, 그날 푼 날은 해야 한 날에 든다', () async {
+    writeOldPlans(File('${tmp.path}/plans.json'), from: '2026-10-09', weekday: ['운동']); // 금 — 합치기 전 칸(주말 계획 빈 목록)
     final s = PlanStore(tmp);
-    await s.saveList([(null, '운동')], d(9)); // 금 — 새 저장은 평일·주말이 나뉜 칸(주말 계획 빈 목록)
     final id = idOf(s, '운동');
     expect(row(planStats(s, d(9), d(11), d(11)).current.single), ('운동', 0, 1, 0));
     await s.toggleHold(d(11), id, d(11)); // 일요일 그날만 풀기
@@ -102,6 +104,7 @@ void main() {
       final s = PlanStore(tmp);
       await s.saveList([(null, '운동'), (null, '독서')], sep(1));
       final id = idOf(s, '운동');
+      await s.saveDays(id, {1, 2, 3, 4, 5}, sep(1));
       for (var k = 0; k < 44; k++) {
         final day = DateTime(2026, 9, 3 + k); // 9-03 ~ 10-16
         if (isWeekend(day) || !day.isBefore(DateTime(2026, 10, 13))) continue;
@@ -157,7 +160,7 @@ void main() {
       await s.saveList([(null, '운동')], sep(28));
       final id = idOf(s, '운동');
       for (var k = 1; k <= 14; k++) {
-        if (!isWeekend(d(k))) await s.toggleHold(d(k), id, today);
+        await s.toggleHold(d(k), id, today);
       }
       final tr = planTrend(s, today);
       expect(tr.rates[id]!.last, isNull);

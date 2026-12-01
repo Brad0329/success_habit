@@ -8,6 +8,8 @@ import 'package:chaerok/plans.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'old_plans_file.dart';
+
 // 10월 5~9·12~16·20일 = 평일 — 아래 F-016~F-026 테스트는 평일 규칙을 본다. 주말·휴일(F-031)은 '평일·주말' 묶음이 11월 날짜로 따로 건다.
 DateTime d(int day) => DateTime(2026, 10, day);
 
@@ -15,17 +17,10 @@ DateTime d(int day) => DateTime(2026, 10, day);
 class _Capture extends PlanStore {
   _Capture(super.dir);
   final saved = <List<(String?, String, PlanKind)>>[];
-  final savedWeekend = <List<PlanRow>>[];
 
   @override
   Future<String?> saveItems(List<(String?, String, PlanKind)> rows, DateTime today) async {
     saved.add(rows);
-    return null;
-  }
-
-  @override
-  Future<String?> saveWeekend(List<PlanRow> rows, DateTime today) async {
-    savedWeekend.add(rows);
     return null;
   }
 
@@ -365,86 +360,92 @@ void main() {
         [for (final i in s.itemsOn(day)!) if (s.heldOn(day).contains(i.id)) i.title];
 
     /// 평일 [운동, 독서] + 주말 [등산](11-16 월요일에 저장).
-    Future<PlanStore> withHike() async {
-      final s = open();
-      await s.saveList([(null, '운동'), (null, '독서')], n(16));
-      expect(await s.saveWeekend([(null, '등산', PlanKind.doIt)], n(16)), isNull);
-      return s;
+    Future<PlanStore> withHike({List<String> onWeekend = const []}) async {
+      writeOldPlans(file, from: '2026-11-16', weekday: ['운동', '독서'], weekendOnly: ['등산'], onWeekend: onWeekend);
+      return open();
     }
 
-    test('나누기: 옛 파일 → 오늘부터 나눈 칸, 지난 주말은 그대로, 다음 주말은 평일 계획 전부 보류', () async {
-      file.writeAsStringSync(oldFile);
-      final s = open();
-      await s.splitFromToday(n(17));
-      final r = open();
-      expect(RegExp('"from"').allMatches(file.readAsStringSync()).length, 2);
-      expect(titles(r.itemsOn(n(14))), ['운동', '독서']);
-      expect(r.heldOn(n(14)), isEmpty);
-      expect(r.summary(n(14)), (1, 2));
-      expect(heldTitles(r, n(21)), ['운동', '독서']);
-      expect(r.summary(n(21)), (0, 0));
-      expect(titles(r.weekdayItems), ['운동', '독서']);
-      expect(r.weekendItems, isEmpty);
-    });
-
-    test('다시 나누기는 쓰기 0 / 깨진 파일도 쓰기 0', () async {
-      file.writeAsStringSync(oldFile);
-      final s = open();
-      await s.splitFromToday(n(17));
-      final once = file.readAsStringSync();
-      file.deleteSync();
-      await s.splitFromToday(n(17)); // 이미 나눈 메모리 → 쓰지 않는다
-      expect(file.existsSync(), isFalse);
-      file.writeAsStringSync(once);
-      await open().splitFromToday(n(18)); // 나눈 파일을 다시 읽어도 → 쓰지 않는다
-      expect(file.readAsStringSync(), once);
-      file.writeAsStringSync('{깨짐');
-      await open().splitFromToday(n(17));
-      expect(file.readAsStringSync(), '{깨짐');
-    });
-
-    test('주말 계획 추가 → 토요일 = 등산(위) · 운동·독서(보류), (0, 1) / 평일엔 등산 없음', () async {
-      final s = await withHike();
-      final r = open();
+    test('합치기 전 칸: 토요일 = 등산(위) · 운동·독서(보류), (0, 1) / 평일엔 등산 없음', () async {
+      final r = await withHike();
       expect(titles(r.itemsOn(n(21))), ['등산', '운동', '독서']);
       expect(heldTitles(r, n(21)), ['운동', '독서']);
       expect(r.summary(n(21)), (0, 1));
       expect(titles(r.itemsOn(n(18))), ['운동', '독서']);
-      expect(titles(s.weekdayItems), ['운동', '독서']);
     });
 
-    test('설정에서 풀기 → 토요일 운동 보류 아님 (0, 2) / 주말에서 지우면 다시 보류, 평일엔 그대로', () async {
-      final s = await withHike();
-      final hike = s.weekendItems.single.id, run = idOf(s, n(18), '운동');
-      await s.saveWeekend([(hike, '등산', PlanKind.doIt), (run, '운동', PlanKind.doIt)], n(17));
-      final r = open();
+    test('합치기 전 칸: 주말 계획에도 든 운동은 토요일 보류 아님 (0, 2)', () async {
+      final r = await withHike(onWeekend: ['운동']);
       expect(titles(r.itemsOn(n(21))), ['등산', '운동', '독서']);
       expect(heldTitles(r, n(21)), ['독서']);
       expect(r.summary(n(21)), (0, 2));
-      await r.saveWeekend([(hike, '등산', PlanKind.doIt)], n(17));
-      expect(heldTitles(open(), n(21)), ['운동', '독서']);
-      expect(titles(open().itemsOn(n(18))), ['운동', '독서']);
     });
 
-    test('평일에서 편입한 항목을 지우면 주말에서도 없어진다 / 주말에서 이름 바꾸면 평일도', () async {
-      final s = await withHike();
-      final hike = s.weekendItems.single.id, run = idOf(s, n(18), '운동'), read = idOf(s, n(18), '독서');
-      await s.saveWeekend([(hike, '등산', PlanKind.doIt), (run, '운동', PlanKind.doIt), (read, '독서', PlanKind.doIt)], n(17));
-      await s.saveWeekend([(hike, '등산', PlanKind.doIt), (run, '운동 30분', PlanKind.doIt), (read, '독서', PlanKind.doIt)], n(17));
-      expect(titles(open().itemsOn(n(18))), ['운동 30분', '독서']);
-      await s.saveItems([(read, '독서', PlanKind.doIt)], n(17));
+    test('F-108 합치기: 평일만 → 월~금, 평일+주말 → 매일, 주말만 → 토·일 / 지난 주말 그대로 / 옛 APK도 읽는 weekday·weekend', () async {
+      final s = await withHike(onWeekend: ['운동']);
+      await s.mergeFromToday(n(24));
       final r = open();
-      expect(titles(r.weekendItems), ['등산', '독서']);
-      expect(titles(r.itemsOn(n(21))), ['등산', '독서']);
-      expect(titles(r.itemsOn(n(18))), ['독서']);
+      expect({for (final i in r.current) i.title: i.days}, {'운동': null, '독서': [1, 2, 3, 4, 5], '등산': [6, 7]});
+      expect(titles(r.itemsOn(n(25))), ['운동', '독서']);
+      expect(titles(r.itemsOn(n(28))), ['운동', '등산']);
+      expect(r.heldOn(n(28)), isEmpty);
+      expect(titles(r.itemsOn(n(21))), ['등산', '운동', '독서'], reason: '지난 토요일 그대로');
+      expect(heldTitles(r, n(21)), ['독서']);
+      final last = (jsonDecode(file.readAsStringSync())['lists'] as List).last as Map;
+      expect(last['from'], '2026-11-24');
+      expect(last['weekend'], ['p1', 'p3']);
+      expect([for (final i in last['items'] as List) (i as Map)['weekday']], [null, null, false]);
     });
 
-    test('같은 이름은 평일·주말이 달라도 거부, 파일 그대로', () async {
+    test('F-108 합치기: 이미 고른 요일은 그대로, 일곱 요일 모두는 매일', () async {
+      file.writeAsStringSync('{"version":1,"next_id":4,"lists":[{"from":"2026-11-16","items":'
+          '[{"id":"p1","title":"운동","days":[3,6]},{"id":"p2","title":"독서","days":[1,2,3,4,5,6,7]},'
+          '{"id":"p3","title":"등산","weekday":false,"days":[6]}],"weekend":["p3"]}],"done":{},"dont_rest_from":"2026-11-16"}');
+      final s = open();
+      await s.mergeFromToday(n(24));
+      expect([for (final i in open().current) i.days], [[3, 6], null, [6]]);
+      expect(titles(s.itemsOn(n(28))), ['운동', '독서', '등산']);
+    });
+
+    test('F-108 합치기: 나누기 전 파일 → 오늘부터 월~금, 지난 주말(체크)은 그대로', () async {
+      file.writeAsStringSync(oldFile);
+      await open().mergeFromToday(n(17));
+      final r = open();
+      expect(titles(r.itemsOn(n(14))), ['운동', '독서']);
+      expect(r.summary(n(14)), (1, 2));
+      expect(titles(r.itemsOn(n(18))), ['운동', '독서']);
+      expect(r.itemsOn(n(21)), isEmpty);
+    });
+
+    test('F-108 다시 합치기는 쓰기 0 / 목록이 없거나 깨진 파일도 쓰기 0', () async {
+      await open().mergeFromToday(n(17));
+      expect(file.existsSync(), isFalse);
       final s = await withHike();
+      await s.mergeFromToday(n(17));
+      final once = file.readAsStringSync();
+      file.deleteSync();
+      await s.mergeFromToday(n(18));
+      expect(file.existsSync(), isFalse);
+      file.writeAsStringSync(once);
+      await open().mergeFromToday(n(18));
+      expect(file.readAsStringSync(), once);
+      file.writeAsStringSync('{깨짐');
+      await open().mergeFromToday(n(17));
+      expect(file.readAsStringSync(), '{깨짐');
+    });
+
+    test('F-108 새 계획은 매일 / 합치기가 안 된 채 저장해도 있던 것은 같은 규칙으로 옮겨진다', () async {
+      final s = await withHike();
+      await s.saveItems([for (final i in s.current) (i.id, i.title, i.kind), (null, '청소', PlanKind.doIt)], n(17));
+      expect({for (final i in open().current) i.title: i.days},
+          {'운동': [1, 2, 3, 4, 5], '독서': [1, 2, 3, 4, 5], '등산': [6, 7], '청소': null});
+      expect(titles(s.itemsOn(n(21))), ['등산', '청소']);
+    });
+
+    test('같은 이름은 요일이 달라도 거부, 파일 그대로', () async {
+      final s = await withHike();
+      await s.mergeFromToday(n(17));
       final before = file.readAsStringSync();
-      expect(await s.saveWeekend([...s.weekendItems.map((i) => (i.id, i.title, i.kind)), (null, '운 동', PlanKind.dont)], n(17)),
-          isNotNull);
-      expect(await s.saveList([(null, '등 산')], n(17)), isNotNull);
+      expect(await s.saveItems([for (final i in s.current) (i.id, i.title, i.kind), (null, '등 산', PlanKind.dont)], n(17)), isNotNull);
       expect(file.readAsStringSync(), before);
     });
 
@@ -464,11 +465,12 @@ void main() {
       expect(open().summary(n(21)), (0, 1));
     });
 
-    test('휴일 지정: 수요일 → 주말 목록, 다시 읽어도 휴일 / 해제 → 평일 목록·체크 다시 / 토·일·나누기 전 날은 거부', () async {
+    test('휴일 지정: 수요일 → 토·일 고른 것 + 나머지 보류, 다시 읽어도 휴일 / 해제 → 평일 목록·체크 다시 / 토·일·나누기 전 날은 거부', () async {
       file.writeAsStringSync(oldFile);
       final s = open();
-      await s.splitFromToday(n(16));
-      expect(await s.saveWeekend([(null, '등산', PlanKind.doIt)], n(16)), isNull);
+      await s.mergeFromToday(n(16));
+      await s.saveItems([for (final i in s.current) (i.id, i.title, i.kind), (null, '등산', PlanKind.doIt)], n(16));
+      expect(await s.saveDays(s.current.last.id, {7}, n(16)), isNull); // 일요일만 골라도 휴일에 나타난다(F-108)
       final run = idOf(s, n(18), '운동');
       expect(await s.toggle(n(18), run, n(18)), isTrue);
       expect(await s.toggleHoliday(n(18)), isTrue);
@@ -488,74 +490,34 @@ void main() {
       expect(file.readAsStringSync(), before);
     });
 
-    test('주말 계획에 새로 넣은 것은 그날 묶음 맨 위, 보류된 평일 계획은 그 아래', () async {
-      final s = await withHike();
-      final hike = s.weekendItems.single.id;
-      await s.saveWeekend([(null, '산책', PlanKind.doIt), (hike, '등산', PlanKind.doIt)], n(17));
-      final r = open();
-      expect(titles(r.itemsOn(n(21))), ['산책', '등산', '운동', '독서']);
-      expect(heldTitles(r, n(21)), ['운동', '독서']);
-    });
-
-    // 2026-11-24 사용자: 평일 DON'T는 주말·휴일에도 보류 없이 — 오늘부터 주말 계획에 자동 편입(SCHEMA `dont_rest_from`).
-    const beforeDontFile = '{"version":1,"next_id":4,"lists":[{"from":"2026-11-09","items":'
-        '[{"id":"p1","title":"운동","kind":"do"},{"id":"p2","title":"야식","kind":"dont"},'
-        '{"id":"p3","title":"등산","kind":"do","weekday":false}],"weekend":["p3"]}],"done":{}}';
-
-    test("평일 DON'T 자동 편입: 표시 없는 파일 → 오늘부터 주말에 야식 활성, 운동은 보류 / 지난 토요일 그대로 / 다시 해도 쓰기 0", () async {
-      file.writeAsStringSync(beforeDontFile);
+    // 2026-11-24 사용자: 평일 DON'T는 주말·휴일에도 보류 없이(SCHEMA `dont_rest_from` — 표시가 없는 파일은 아직 안 넣은 것).
+    test("F-108 합치기: 주말 편입 전 파일의 평일 DON'T는 매일, 편입 뒤 보류로 되돌린 것은 월~금 / 지난 토요일 그대로", () async {
+      writeOldPlans(file, from: '2026-11-09', weekday: ['운동'], dont: ['야식'], weekendOnly: ['등산'], dontRest: false);
       final s = open();
-      await s.includeWeekdayDontsOnRest(n(17));
-      final r = open();
-      expect(titles(r.itemsOn(n(21))), ['등산', '야식', '운동']);
-      expect(heldTitles(r, n(21)), ['운동']);
-      expect(r.summary(n(21), kind: PlanKind.dont), (0, 1));
-      expect(heldTitles(r, n(14)), ['운동', '야식'], reason: '지난 토요일은 그대로');
+      await s.mergeFromToday(n(17));
+      expect(titles(open().itemsOn(n(21))), ['야식', '등산']);
+      expect(heldTitles(open(), n(14)), ['운동', '야식'], reason: '지난 토요일은 그대로');
       expect(file.readAsStringSync(), contains('"dont_rest_from":"2026-11-17"'));
-      file.deleteSync();
-      await s.includeWeekdayDontsOnRest(n(17));
-      expect(file.existsSync(), isFalse, reason: '이미 넣었으면 쓰기 0');
+
+      writeOldPlans(file, from: '2026-11-09', weekday: ['운동'], dont: ['야식'], weekendOnly: ['등산']);
+      await open().mergeFromToday(n(17));
+      expect(titles(open().itemsOn(n(21))), ['등산']);
     });
 
-    test("평일 DON'T 자동 편입: 보류로 되돌린 DON'T는 다시 켜도 다시 안 들어온다 / 깨진 파일은 쓰기 0", () async {
-      file.writeAsStringSync(beforeDontFile);
-      await open().includeWeekdayDontsOnRest(n(17));
-      final s = open();
-      await s.saveWeekend([for (final i in s.weekendItems) if (i.title != '야식') (i.id, i.title, i.kind)], n(17));
-      final r = open();
-      await r.includeWeekdayDontsOnRest(n(18));
-      expect(heldTitles(open(), n(21)), ['운동', '야식']);
-      file.writeAsStringSync('{깨짐');
-      await open().includeWeekdayDontsOnRest(n(17));
-      expect(file.readAsStringSync(), '{깨짐');
-    });
-
-    test("평일 편집에서 새로 넣은 DON'T는 주말에도 들어간다, 새 DO는 주말에 보류", () async {
-      final s = await withHike();
-      final rows = [for (final i in s.weekdayItems) (i.id, i.title, i.kind)];
-      await s.saveItems([...rows, (null, '청소', PlanKind.doIt), (null, '야식', PlanKind.dont)], n(17));
-      final r = open();
-      expect(titles(r.weekendItems), ['등산', '야식']);
-      expect(heldTitles(r, n(21)), ['운동', '독서', '청소']);
-    });
-
-    testWidgets('주말 편집: 새 항목은 맨 위로 저장 호출 / 보류된 평일 계획은 보이지 않는다', (t) async {
-      await t.runAsync(() async {
-        final w = PlanStore(tmp);
-        await w.saveList([(null, '운동')], n(16));
-        await w.saveWeekend([(null, '등산', PlanKind.doIt)], n(16));
-      });
+    testWidgets('F-108 설정: 계획 줄 하나 → 편집 화면 하나에 모두, 새 항목은 묶음 맨 뒤로 저장 호출', (t) async {
+      writeOldPlans(file, from: '2026-11-16', weekday: ['운동'], weekendOnly: ['등산']);
       final store = _Capture(tmp);
-      await t.pumpWidget(MaterialApp(home: PlanEditScreen(store: store, weekend: true, now: () => n(17))));
-      final hike = store.weekendItems.single.id;
+      await t.pumpWidget(MaterialApp(home: Scaffold(body: PlanSettingsTile(store: store))));
+      expect(find.byKey(const ValueKey('plan-tile')), findsOneWidget);
+      expect(find.textContaining('주말'), findsNothing);
+      await t.tap(find.byKey(const ValueKey('plan-tile')));
+      await t.pumpAndSettle();
+      expect(find.text('운동'), findsOneWidget);
       expect(find.text('등산'), findsOneWidget);
-      expect(find.text('운동'), findsNothing, reason: '보류된 평일 계획은 설정에 안 보인다');
-      expect(find.text('풀기'), findsNothing);
       await t.enterText(find.byKey(const ValueKey('plan-add-do')), '산책');
       await t.tap(find.byKey(const ValueKey('plan-add-button-do')));
       await t.pump();
-      expect(store.savedWeekend.last, [(null, '산책', PlanKind.doIt), (hike, '등산', PlanKind.doIt)]);
-      expect(store.saved, isEmpty, reason: '주말 편집은 평일 계획 저장을 부르지 않는다');
+      expect(store.saved.single, [('p1', '운동', PlanKind.doIt), ('p2', '등산', PlanKind.doIt), (null, '산책', PlanKind.doIt)]);
     });
   });
 

@@ -27,16 +27,10 @@ Future<void> main() async {
   // 계획 화면·설정 편집이 같은 것을 써야 한쪽에서 바꾼 것이 다른 쪽에 바로 보인다.
   final plans = PlanStore(paths.plans);
   try {
-    await plans.splitFromToday(DateTime.now()); // F-031 나누기 전 목록이면 오늘부터 평일·주말로
+    await plans.mergeFromToday(DateTime.now()); // F-108 평일·주말로 나뉜 목록이면 오늘부터 하나로
   } on Object catch (e, st) {
-    // 앱은 계속 띄운다 — 나누기 전 목록으로 보이고, 다음 저장이 나눈 칸을 쓴다.
-    logError('계획 평일·주말 나누기 실패', e, st);
-  }
-  try {
-    await plans.includeWeekdayDontsOnRest(DateTime.now()); // 평일 DON'T를 주말에도(한 번)
-  } on Object catch (e, st) {
-    // 앱은 계속 띄운다 — 평일 DON'T가 주말에 보류로 보이고, 다음 시작 때 다시 시도한다.
-    logError("평일 DON'T 주말 편입 실패", e, st);
+    // 앱은 계속 띄운다 — 옮기기 전 목록으로 보이고, 다음 저장이나 다음 시작 때 옮긴다.
+    logError('계획 합치기 실패', e, st);
   }
   try {
     await plans.adoptDontDefault(DateTime.now()); // F-026 바뀜: 옛 파일이면 오늘부터 DON'T 기본 지킴

@@ -6,6 +6,8 @@ import 'package:chaerok/plan_streak.dart';
 import 'package:chaerok/plans.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'old_plans_file.dart';
+
 // 10월 5~9일 = 월~금, 10·11일 = 토·일, 12일 = 월, 17일 = 토.
 DateTime d(int day) => DateTime(2026, 10, day);
 
@@ -59,15 +61,25 @@ void main() {
     expect(at(s, id, 8), (streak: 2, misses: 0));
   });
 
+  /// 합치기 전 칸 — 평일 [title] 하나, [checked] 날에 체크.
+  Future<(PlanStore, String)> oldOne(String title, int from, List<int> checked, int today) async {
+    writeOldPlans(File('${tmp.path}/plans.json'), from: dayKey(d(from)), weekday: [title]);
+    final s = PlanStore(tmp);
+    for (final k in checked) {
+      await s.toggle(d(k), 'p1', d(today));
+    }
+    return (s, 'p1');
+  }
+
   test('평일 계획: 주말 기본 보류는 건너뛰고, 직전 해야 한 날은 금요일', () async {
-    final (s, id) = await one('회사', 9, [9], 12);
+    final (s, id) = await oldOne('회사', 9, [9], 12);
     expect(at(s, id, 12), (streak: 1, misses: 0));
     await s.toggle(d(9), id, d(12)); // 금요일 체크를 푼다
     expect(at(s, id, 12), (streak: 0, misses: 1));
   });
 
   test('그날만 푼 토요일은 해야 한 날 — 안 했으면 연속이 끊긴다', () async {
-    final (s, id) = await one('운동', 9, [9], 12);
+    final (s, id) = await oldOne('운동', 9, [9], 12);
     await s.toggleHold(d(10), id, d(12)); // 토요일 그날만 풀기
     expect(at(s, id, 12), (streak: 0, misses: 1));
     await s.toggle(d(12), id, d(12));
@@ -76,9 +88,9 @@ void main() {
 
   test('주말 전용 계획: 평일은 건너뛰고 직전 해야 한 날은 지난 일요일', () async {
     final s = PlanStore(tmp);
-    await s.saveList([(null, '운동')], d(10));
-    expect(await s.saveWeekend([(null, '등산', PlanKind.doIt)], d(10)), isNull);
+    await s.saveList([(null, '등산')], d(10));
     final hike = idOf(s, '등산');
+    await s.saveDays(hike, {6, 7}, d(10));
     await s.toggle(d(10), hike, d(17));
     expect(at(s, hike, 17), (streak: 0, misses: 1)); // 10 함 · 11 놓침 · 12~16 평일 건너뜀 · 17 아직
   });
@@ -126,8 +138,7 @@ void main() {
     final start = DateTime(2025, 9, 3);
     final today = DateTime(start.year, start.month, start.day + 399);
     final s = PlanStore(tmp);
-    await s.saveItems([(null, '운동', PlanKind.doIt)], start);
-    await s.saveWeekend([(idOf(s, '운동'), '운동', PlanKind.doIt)], start); // 주말에도 하는 계획
+    await s.saveItems([(null, '운동', PlanKind.doIt)], start); // 새 계획 = 매일(F-108)
     final id = idOf(s, '운동');
     for (var k = 0; k < 400; k++) {
       await s.toggle(DateTime(start.year, start.month, start.day + k), id, today);
@@ -139,7 +150,7 @@ void main() {
   group('F-043 기간 안 최장 연속', () {
     test('끊긴 뒤 다시 이은 것보다 긴 쪽 / 기간 시작 전은 안 센다', () async {
       // 5·6·7 함, 8 놓침, 9 함, 10·11 주말 기본 보류, 12 함 — 오늘 14
-      final (s, id) = await one('운동', 5, [5, 6, 7, 9, 12], 14);
+      final (s, id) = await oldOne('운동', 5, [5, 6, 7, 9, 12], 14);
       expect(planBestStreaks(s, d(5), d(12), d(14))[id], 3);
       expect(planBestStreaks(s, d(7), d(12), d(14))[id], 2);
     });

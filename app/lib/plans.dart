@@ -9,7 +9,9 @@
 /// F-031 평일·주말(휴일) 나누기 — 이력 칸의 `weekend`(주말에 하는 id, 주말 순서)가 있으면 나눈 칸.
 /// 쉬는 날(토·일·`holidays`) 목록 = 주말 계획 + 그 밖의 평일 계획(기본 보류 — `released`로 그날만 풀 수 있다),
 /// 평일 목록 = `weekday`가 true인 항목. `weekend`가 없는 옛 칸은 모든 날 같은 목록(지난 날 그대로).
-/// F-105 요일을 고른 항목(`days`)은 그 요일에만 — 토·일을 골랐으면 그날 보류 없이. 휴일로 지정한 평일은 위 규칙 그대로.
+/// F-105 요일을 고른 항목(`days`)은 그 요일에만 — 토·일을 골랐으면 그날 보류 없이.
+/// F-108(2026-12-01) 설정은 목록 하나 — `weekday`·`weekend`는 저장할 때 요일에서 계산한다. 위 나누기 규칙은 지난 날과
+/// 휴일로 지정한 평일(토·일을 고른 계획이 나타나고 나머지 그 요일 계획은 기본 보류)에 쓰인다.
 /// F-106 당일 계획(`oneday`, 날짜 → 항목)은 그날 목록에만 — 달력·위젯 숫자에는 들고 통계·연속은 [PlanStore.isOneDay]로 뺀다.
 /// 로그에는 계획 이름을 남기지 않는다 — 건수만.
 /// F-024 하루 평가는 같은 폴더의 `reviews.json`(날짜 → 글). 로그에는 글자 수만.
@@ -60,7 +62,7 @@ class PlanItem {
   /// F-031 평일 계획인가 — false = 주말에만 넣은 항목(평일엔 안 보임).
   final bool weekday;
 
-  /// F-105 나타나는 요일([DateTime.weekday] 번호 — 월 1 … 일 7, 작은 순). null = 안 고름(평일·주말 규칙 그대로).
+  /// F-105 나타나는 요일([DateTime.weekday] 번호 — 월 1 … 일 7, 작은 순). null = 매일(합치기 전 칸은 평일·주말 규칙).
   final List<int>? days;
 
   /// F-105 그날 요일에 나타나는가.
@@ -105,6 +107,12 @@ class _Version {
   /// F-031 쉬는 날에 하는 항목 id(주말 순서). null = 나누기 전 칸(모든 날 같은 목록).
   List<String>? weekend;
 }
+
+/// 토·일의 요일 번호인가.
+bool _isRestNumber(int n) => n == DateTime.saturday || n == DateTime.sunday;
+
+/// F-108 일곱 요일 모두면 매일(null).
+List<int>? _daily(List<int> days) => days.length == 7 ? null : days;
 
 /// F-031 편집 화면의 한 줄 — (id, 이름, 종류). id가 null이면 새 항목.
 typedef PlanRow = (String?, String, PlanKind);
@@ -253,12 +261,6 @@ class PlanStore extends ChangeNotifier {
   /// 지금(가장 마지막) 목록 — 평일·주말 항목 전부. 아직 없으면 빈 목록.
   List<PlanItem> get current => _versions.isEmpty ? const [] : List.unmodifiable(_versions.last.items);
 
-  /// F-031 지금 평일 계획(평일 순서).
-  List<PlanItem> get weekdayItems => [for (final i in current) if (i.weekday) i];
-
-  /// F-031 지금 주말 계획(주말 순서) — 주말에만 넣은 항목 + 편입한 평일 계획.
-  List<PlanItem> get weekendItems => _versions.isEmpty ? const [] : _weekendOf(_versions.last);
-
   List<PlanItem> _weekendOf(_Version v) {
     final byId = {for (final i in v.items) i.id: i};
     return [for (final id in v.weekend ?? const <String>[]) if (byId[id] != null) byId[id]!];
@@ -269,7 +271,11 @@ class PlanStore extends ChangeNotifier {
   (List<PlanItem>, List<PlanItem>) _dayLists(_Version v, DateTime day) {
     if (v.weekend == null) return ([for (final i in v.items) if (i.appearsOn(day)) i], const []);
     if (!isRestDay(day)) return ([for (final i in v.items) if (i.weekday && i.appearsOn(day)) i], const []);
-    final active = [for (final i in _weekendOf(v)) if (i.appearsOn(day)) i];
+    // F-108 휴일로 지정한 평일엔 토·일을 고른 계획이 그 요일을 안 골랐어도 나타난다.
+    final active = [
+      for (final i in _weekendOf(v))
+        if (i.appearsOn(day) || (!isWeekend(day) && i.days!.any(_isRestNumber))) i,
+    ];
     final held = <PlanItem>[];
     final onWeekend = v.weekend!.toSet();
     for (final i in v.items) {
@@ -407,84 +413,59 @@ class PlanStore extends ChangeNotifier {
     return (doneOn(day).intersection(ids).length, ids.length - held);
   }
 
-  /// 종류를 모르는 평일 계획 저장 — 있던 항목은 지금 종류 그대로, 새 항목은 DO. 나머지는 [saveItems].
+  /// 종류를 모르는 계획 저장 — 있던 항목은 지금 종류 그대로, 새 항목은 DO. 나머지는 [saveItems].
   Future<String?> saveList(List<(String?, String)> rows, DateTime today) {
     final kinds = {for (final i in current) i.id: i.kind};
     return saveItems([for (final r in rows) (r.$1, r.$2, kinds[r.$1] ?? PlanKind.doIt)], today);
   }
 
-  /// 오늘부터 적용할 **평일 계획**을 저장한다. [rows] = (id, 이름, 종류) 순서대로 — id가 null이면 새 항목.
-  /// F-031 주말에만 넣은 항목·주말 순서는 그대로 두고, 여기서 지운 평일 계획은 주말에서도 없어진다.
+  /// 오늘부터 적용할 계획 목록을 저장한다. [rows] = (id, 이름, 종류) 순서대로 — id가 null이면 새 항목(F-108 매일).
   /// 실패면 이유(파일은 그대로), 성공·변화 없음이면 null.
-  Future<String?> saveItems(List<PlanRow> rows, DateTime today) {
-    final all = <(String?, String, PlanKind, bool)>[
-      for (final r in rows) (r.$1, r.$2, r.$3, true),
-      for (final i in current) if (!i.weekday) (i.id, i.title, i.kind, false),
-    ];
-    final index = {for (var k = 0; k < all.length; k++) if (all[k].$1 != null) all[k].$1!: k};
-    final old = _versions.isEmpty ? const <String>[] : (_versions.last.weekend ?? const <String>[]);
-    // 새로 넣은 평일 DON'T는 주말 계획에도(맨 뒤) — 주말·휴일에 보류되지 않는다(2026-11-24 사용자).
-    final newDonts = [for (var k = 0; k < rows.length; k++) if (rows[k].$1 == null && rows[k].$3 == PlanKind.dont) k];
-    return _save(all, [for (final id in old) if (index[id] != null) index[id]!, ...newDonts], today);
+  Future<String?> saveItems(List<PlanRow> rows, DateTime today) => _save(rows, today);
+
+  /// F-105 오늘부터 지금 목록의 계획 [id]를 [days] 요일에만 나타나게 한다. 일곱 요일 모두 = 매일.
+  /// 실패면 이유(파일은 그대로), 성공·변화 없음이면 null. 쓰기 실패는 되돌리고 다시 던진다.
+  Future<String?> saveDays(String id, Set<int> days, DateTime today) async {
+    if (!current.any((i) => i.id == id)) return '지금 목록에 없는 계획입니다';
+    if (days.isEmpty) return '요일을 하나 이상 고르세요';
+    if (days.any((n) => n < 1 || n > 7)) return '고를 수 없는 요일입니다';
+    return _save([for (final i in current) (i.id, i.title, i.kind)], today,
+        days: {id: _daily(days.toList()..sort())});
   }
 
-  /// F-031 오늘부터 적용할 **주말 계획**을 저장한다. [rows] = 주말 순서대로 — 평일 계획의 id면 편입, 아니면 주말에만.
-  /// 평일 계획은 그대로 두고(여기 없으면 주말에 보류), 이름은 여기서 바꾼 것을 따른다. 여기 없는 주말 전용 항목은 지운다.
-  Future<String?> saveWeekend(List<PlanRow> rows, DateTime today) {
-    final renamed = {for (final r in rows) if (r.$1 != null) r.$1!: r.$2};
-    final all = <(String?, String, PlanKind, bool)>[
-      for (final i in weekdayItems) (i.id, renamed[i.id] ?? i.title, i.kind, true),
-    ];
-    final weekdayIndex = {for (var k = 0; k < all.length; k++) all[k].$1!: k};
-    final order = <int>[];
-    for (final r in rows) {
-      final k = weekdayIndex[r.$1];
-      if (k != null) {
-        order.add(k);
-      } else {
-        all.add((r.$1, r.$2, r.$3, false));
-        order.add(all.length - 1);
-      }
-    }
-    return _save(all, order, today);
+  /// F-108 평일·주말이 나뉜(또는 나누기 전) 목록이면 오늘부터 요일로만 정하는 목록으로 옮긴다([_mergedDays]). 앱을 켤 때 한 번.
+  /// 이미 옮긴 모양이거나 목록이 없거나 깨진 파일이면 쓰기 0. 쓰기 실패는 되돌리고 다시 던진다.
+  Future<void> mergeFromToday(DateTime today) async {
+    if (broken || _versions.isEmpty) return;
+    final error = await _save([for (final i in current) (i.id, i.title, i.kind)], today);
+    if (error != null) logError('계획 합치기 못 함', error);
   }
 
-  /// F-105 오늘부터 지금 목록의 계획 [id]를 [days] 요일에만 나타나게 한다. null = 기본으로(평일·주말 규칙).
-  /// 주말에만 넣은 계획은 토·일만. 실패면 이유(파일은 그대로), 성공·변화 없음이면 null. 쓰기 실패는 되돌리고 다시 던진다.
-  Future<String?> saveDays(String id, Set<int>? days, DateTime today) async {
-    final at = current.indexWhere((i) => i.id == id);
-    if (at < 0) return '지금 목록에 없는 계획입니다';
-    if (days != null && days.isEmpty) return '요일을 하나 이상 고르세요';
-    final allowed = allowedDays(current[at]);
-    if (days != null && !allowed.containsAll(days)) return '고를 수 없는 요일입니다';
-    final index = {for (final (k, i) in current.indexed) i.id: k};
-    return _save(
-      [for (final i in current) (i.id, i.title, i.kind, i.weekday)],
-      [for (final w in weekendItems) index[w.id]!],
-      today,
-      days: {id: days == null ? null : (days.toList()..sort())},
-    );
+  /// F-108 [v] 칸의 [i]가 합친 목록에서 나타나는 요일(null = 매일) — 고른 요일은 그대로, 주말에만 = 토·일,
+  /// 평일+주말 = 매일, 평일에만 = 월~금. 주말 편입(2026-11-24) 전 파일의 평일 DON'T는 매일.
+  List<int>? _mergedDays(_Version v, PlanItem i) {
+    if (i.days != null) return _daily(i.days!);
+    if (!i.weekday) return const [DateTime.saturday, DateTime.sunday];
+    final onWeekend = v.weekend?.contains(i.id) ?? false;
+    if (onWeekend || (i.kind == PlanKind.dont && _dontRestFrom == null)) return null;
+    return const [1, 2, 3, 4, 5];
   }
 
-  /// F-105 고를 수 있는 요일 — 평일 계획은 모두, 주말에만 넣은 계획은 토·일.
-  static Set<int> allowedDays(PlanItem i) =>
-      i.weekday ? const {1, 2, 3, 4, 5, 6, 7} : const {DateTime.saturday, DateTime.sunday};
-
-  /// [rows] = (id, 이름, 종류, 평일인가), [weekendIdx] = 주말 순서(rows 위치). 오늘부터 적용할 칸을 쓴다.
-  /// F-105 요일은 지금 값을 이어 가고, [days]에 든 id만 그 값으로 바꾼다.
-  Future<String?> _save(List<(String?, String, PlanKind, bool)> rows, List<int> weekendIdx, DateTime today,
-      {Map<String, List<int>?> days = const {}}) async {
+  /// [rows] = (id, 이름, 종류). 오늘부터 적용할 칸을 쓴다 — 요일은 지금 값([_mergedDays])을 잇고 [days]에 든 id만 바꾼다.
+  /// F-108 `weekday`(월~금에 나타남)·`weekend`(토·일에 나타나는 id)는 요일에서 계산한다 — 옛 APK도 읽는 모양(SCHEMA).
+  Future<String?> _save(List<PlanRow> rows, DateTime today, {Map<String, List<int>?> days = const {}}) async {
     if (broken) return '계획 파일을 읽지 못해 저장할 수 없습니다';
     final titles = [for (final r in rows) r.$2.trim()];
     final error = validatePlanTitles(titles);
     if (error != null) return error;
     var next = _nextId;
-    final daysOf = {for (final i in current) i.id: i.days, ...days};
-    final items = [
-      for (var k = 0; k < rows.length; k++)
-        PlanItem(rows[k].$1 ?? 'p${next++}', titles[k], rows[k].$3, rows[k].$4, daysOf[rows[k].$1]),
-    ];
-    final weekend = [for (final k in weekendIdx) items[k].id];
+    final daysOf = {for (final i in current) i.id: _mergedDays(_versions.last, i), ...days};
+    final items = <PlanItem>[];
+    for (final (k, r) in rows.indexed) {
+      final on = daysOf[r.$1];
+      items.add(PlanItem(r.$1 ?? 'p${next++}', titles[k], r.$3, on == null || !on.every(_isRestNumber), on));
+    }
+    final weekend = [for (final i in items) if (i.days?.any(_isRestNumber) ?? true) i.id];
     final last = _versions.isEmpty ? null : _versions.last;
     if (last?.weekend != null && _listEquals(items, last!.items) && _idsEqual(weekend, last.weekend!)) return null;
     final k = dayKey(today);
@@ -517,7 +498,7 @@ class PlanStore extends ChangeNotifier {
       _videos.addAll(droppedVideos);
       rethrow;
     }
-    logInfo('계획 저장: 평일 ${items.where((i) => i.weekday).length}개 · 주말 ${weekend.length}개(적용 $k)');
+    logInfo('계획 저장: ${items.length}개 · 요일 고름 ${items.where((i) => i.days != null).length}개(적용 $k)');
     notifyListeners();
     return null;
   }
@@ -561,52 +542,6 @@ class PlanStore extends ChangeNotifier {
     logInfo('도움 동영상 ${next.isEmpty ? '지움' : '저장'}: 링크 ${_videos.length}개'); // 링크 글은 남기지 않는다
     notifyListeners(); // 맨 밑 계획 화면이 ▶를 바로 그리게
     return null;
-  }
-
-  /// F-031 나누기 전 목록이면 오늘부터 나눈 칸을 만든다 — 지금 목록 = 평일 계획, 주말 계획 = 빈 목록(평일 계획 전부 보류).
-  /// 앱을 켤 때 한 번. 이미 나눴거나 목록이 없거나 깨진 파일이면 쓰기 0. 쓰기 실패는 되돌리고 다시 던진다.
-  Future<void> splitFromToday(DateTime today) async {
-    if (broken || _versions.isEmpty || _versions.last.weekend != null) return;
-    final last = _versions.last;
-    final k = dayKey(today);
-    final added = last.from != k;
-    if (added) {
-      _versions.add(_Version(k, [for (final i in last.items) PlanItem(i.id, i.title, i.kind, true, i.days)], []));
-    } else {
-      last.weekend = [];
-    }
-    try {
-      await _write();
-    } on Object {
-      if (added) {
-        _versions.removeLast();
-      } else {
-        last.weekend = null;
-      }
-      rethrow;
-    }
-    logInfo('계획을 평일·주말로 나눔: 평일 ${last.items.length}개(적용 $k)');
-    notifyListeners();
-  }
-
-  /// 평일 DON'T를 주말·휴일에도 보류 없이 — 주말 계획에 없는 평일 DON'T를 주말 순서 맨 뒤(DON'T 묶음 맨 아래)에 넣은
-  /// 칸을 오늘부터 쓴다(2026-11-24 사용자, SCHEMA `dont_rest_from`). 앱을 켤 때 [splitFromToday] 다음에 한 번.
-  /// 이미 넣었거나(표시 있음) 나눈 칸이 아니거나 넣을 것이 없거나 깨진 파일이면 쓰기 0. 쓰기 실패는 다시 던진다.
-  Future<void> includeWeekdayDontsOnRest(DateTime today) async {
-    if (broken || _dontRestFrom != null || _versions.isEmpty || _versions.last.weekend == null) return;
-    final v = _versions.last;
-    final on = v.weekend!.toSet();
-    final missing = [for (final i in v.items) if (i.weekday && i.kind == PlanKind.dont && !on.contains(i.id)) i.id];
-    if (missing.isEmpty) return; // 표시는 다음 저장(_save)이 쓴다 — 그 뒤 새 DON'T는 저장 때 들어간다
-    final rows = [for (final i in v.items) (i.id, i.title, i.kind, i.weekday)];
-    final index = {for (var k = 0; k < rows.length; k++) rows[k].$1: k};
-    final order = [for (final id in [...v.weekend!, ...missing]) if (index[id] != null) index[id]!];
-    final error = await _save(rows, order, today);
-    if (error != null) {
-      logError("평일 DON'T 주말 편입 못 함", error);
-      return;
-    }
-    logInfo("평일 DON'T ${missing.length}개를 주말 계획에 넣음(적용 ${dayKey(today)})");
   }
 
   /// F-031 그날을 휴일로 지정·해제한다. [canSetHoliday]가 아니면 false(쓰기 0). 지정하면 true를 돌려준 뒤 그날은 쉬는 날.

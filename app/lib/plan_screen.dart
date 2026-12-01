@@ -1,7 +1,7 @@
 /// F-016 계획 화면 — 월 달력 + 고른 날의 체크 목록(목업 ④, 2026-11-08 "이대로"). 채록 첫 화면.
 /// 날짜 칸 = "한 수/전체"(한 만큼 옅은 하늘색 → 다 함 스카이 블루로 진해짐·0은 색 없음, 미래는 표시 없음), 오늘 테두리, 고른 날 진한 테두리.
 /// F-026: 칸 위 = DO(파랑, 진해짐)·아래 = DON'T(빨강, 지킬수록 옅어져 다 지키면 색 없음), 한쪽만 있으면 칸 전체. 목록도 DO 위·DON'T 아래.
-/// F-031: 평일을 눌러 '휴일로 지정'(그날 주말 계획) — 휴일 날짜 숫자는 빨갛게. 쉬는 날의 보류된 평일 계획은 길게 눌러 그날만 풀기.
+/// F-031: 평일을 눌러 '휴일로 지정'(토·일을 고른 계획이 나타난다, F-108) — 휴일 날짜 숫자는 빨갛게. 그날 기본 보류된 계획은 길게 눌러 그날만 풀기.
 /// F-024: 체크 목록 맨 아래 '하루 평가하기' 칸(자동 저장) + 평가를 쓴 날을 누르면 그 칸이 커진 말풍선(목업 '가', 2026-11-13).
 /// F-042: 오늘 목록에 '🔥 N일'(연속)·직전 놓침 강조(옅은 빨강 줄 + 문구), 두 번 연속 놓친 날은 달력 칸 오른쪽 위 빨간 점(목업 2026-11-26 "이대로").
 library;
@@ -581,13 +581,12 @@ class _PlanScreenState extends State<PlanScreen> with WidgetsBindingObserver {
     final future = _future(_sel);
     final done = s.doneOn(_sel);
     final held = s.heldOn(_sel);
-    final rest = s.isRestDay(_sel);
     final title = '${dayLabelKo(_sel)}${s.isHoliday(_sel) ? ' · 휴일' : ''}'
         '${_sel == _today ? ' · 오늘' : ''}';
     return [
       Row(children: [
         Expanded(child: Text(title, style: theme.textTheme.titleMedium)),
-        // F-031 평일만 — 휴가·공휴일이면 휴일로 지정해 주말 계획을 쓴다.
+        // F-031 평일만 — 휴가·공휴일이면 휴일로 지정해 토·일을 고른 계획을 쓴다.
         if (s.canSetHoliday(_sel))
           TextButton(
             key: const ValueKey('holiday-toggle'),
@@ -611,7 +610,7 @@ class _PlanScreenState extends State<PlanScreen> with WidgetsBindingObserver {
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 12),
           child: Text(
-            s.current.isEmpty ? '설정 → 평일 계획에서 매일 할 계획을 넣으세요' : '이날은 계획이 없습니다',
+            s.current.isEmpty ? '설정 → 계획에서 할 계획을 넣으세요' : '이날은 계획이 없습니다',
             style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.outline),
           ),
         )
@@ -637,8 +636,8 @@ class _PlanScreenState extends State<PlanScreen> with WidgetsBindingObserver {
         Text('미래 날짜는 보기만 합니다. 그날이 되면 체크할 수 있습니다.', style: theme.textTheme.bodySmall)
       else if (items != null && items.isNotEmpty)
         Text(
-            rest
-                ? '주말·휴일 — 보류된 평일 계획은 길게 눌러 그날만 풀 수 있습니다'
+            s.restHeldOn(_sel).isNotEmpty
+                ? '주말·휴일 — 보류된 계획은 길게 눌러 그날만 풀 수 있습니다'
                 : '그날 할 수 없는 계획은 길게 눌러 보류 — 개수에서 빠집니다',
             style: theme.textTheme.bodySmall
             ?.copyWith(color: theme.colorScheme.outline)),

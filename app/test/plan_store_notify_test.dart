@@ -27,20 +27,9 @@ void _oldFile(Directory dir) => File('${dir.path}/plans.json').writeAsStringSync
       'done': {},
     }));
 
-/// 나눈 칸이고 평일 DON'T가 주말 계획에 없는 파일(`dont_rest_from` 없음).
-void _dontOffRestFile(Directory dir) => File('${dir.path}/plans.json').writeAsStringSync(jsonEncode({
-      'version': 1,
-      'next_id': 2,
-      'lists': [
-        {'from': '2026-10-01', 'items': [{'id': 'p1', 'title': '야식', 'kind': 'dont'}], 'weekend': []},
-      ],
-      'done': {},
-    }));
-
 final Map<String, _Case> _writers = {
   'saveList': (setUp: null, act: (s) => s.saveList([(null, '운동')], d(8))),
   'saveItems': (setUp: null, act: (s) => s.saveItems([(null, '운동', PlanKind.doIt)], d(8))),
-  'saveWeekend': (setUp: _oneItem, act: (s) => s.saveWeekend([(null, '산책', PlanKind.doIt)], d(8))),
   'saveIdentities': (setUp: null, act: (s) => s.saveIdentities(['나는 운동하는 사람이다'])),
   'saveVideo': (setUp: _oneItem, act: (s) => s.saveVideo(_idOf(s, '운동'), 'https://youtu.be/abc')),
   'saveDays': (setUp: _oneItem, act: (s) => s.saveDays(_idOf(s, '운동'), {1, 4}, d(8))),
@@ -53,11 +42,7 @@ final Map<String, _Case> _writers = {
   'toggleHold': (setUp: _oneItem, act: (s) => s.toggleHold(d(8), _idOf(s, '운동'), d(8))),
   'toggleHoliday': (setUp: _oneItem, act: (s) => s.toggleHoliday(d(8))),
   'adoptDontDefault': (setUp: _oneItem, act: (s) => s.adoptDontDefault(d(8))),
-  'splitFromToday': (setUp: (_, dir) async => _oldFile(dir), act: (s) => s.splitFromToday(d(8))),
-  'includeWeekdayDontsOnRest': (
-    setUp: (_, dir) async => _dontOffRestFile(dir),
-    act: (s) => s.includeWeekdayDontsOnRest(d(8)),
-  ),
+  'mergeFromToday': (setUp: (_, dir) async => _oldFile(dir), act: (s) => s.mergeFromToday(d(8))),
 };
 
 /// `plans.dart`의 public 멤버 중 계획 파일을 쓰는 것(본문에 `_write()`·`_save(`·`saveItems(`).

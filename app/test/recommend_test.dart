@@ -63,46 +63,46 @@ void main() {
     expect(all(PlanKind.dont).where((r) => r.$2 != null), isEmpty);
   });
 
-  testWidgets('DO 2개·DON\'T 1개를 골라 넣으면 기존 계획 뒤에 한 번에, DON\'T는 주말에도 / 넣은 것은 못 고른다', (t) async {
+  testWidgets('DO 2개·DON\'T 1개를 골라 넣으면 기존 계획 뒤에 한 번에, 모두 매일 / 넣은 것은 못 고른다', (t) async {
     final s = PlanStore(plans());
     await t.runAsync(() => s.saveItems([(null, '운동', PlanKind.doIt), (null, '야식', PlanKind.dont)], today));
     var saves = 0;
     s.addListener(() => saves++);
     await show(t, s);
     expect(t.widget<FilledButton>(button).onPressed, isNull, reason: '0개면 꺼짐');
-    expect(find.textContaining('설정 → 평일 계획'), findsOneWidget);
-    expect(find.text('지금 2개 · 평일·주말을 합쳐 최대 30개'), findsOneWidget);
+    expect(find.textContaining('설정 → 계획'), findsOneWidget);
+    expect(find.text('지금 2개 · 최대 30개'), findsOneWidget);
 
     await pick(t, '책상 위 정리'); // 목록에서 뒤에 있는 것을 먼저 골라도 목록 순서로 들어간다
     await pick(t, '이불 정리');
     await t.tap(find.text("DON'T"));
     await t.pump();
     await pick(t, '침대에서 폰 보기');
-    expect(find.text('평일 계획에 넣기 (3)'), findsOneWidget);
+    expect(find.text('계획에 넣기 (3)'), findsOneWidget);
     await t.tap(button);
-    await settleUntil(t, find.text('3개를 평일 계획에 넣었습니다'));
+    await settleUntil(t, find.text('3개를 계획에 넣었습니다'));
 
     final v = lastList();
     expect(rowsIn(v), ['p1 do 운동', 'p3 do 이불 정리', 'p4 do 책상 위 정리', 'p2 dont 야식', 'p5 dont 침대에서 폰 보기']);
-    expect(v['weekend'], ['p2', 'p5']);
+    expect(v['weekend'], ['p1', 'p3', 'p4', 'p2', 'p5']);
     expect(saves, 1);
-    expect(find.text('평일 계획에 넣기 (0)'), findsOneWidget);
+    expect(find.text('계획에 넣기 (0)'), findsOneWidget);
     expect(box(t, '침대에서 폰 보기').onChanged, isNull);
-    expect(find.descendant(of: tile('침대에서 폰 보기'), matching: find.text('평일 계획에 있음')), findsOneWidget);
+    expect(find.descendant(of: tile('침대에서 폰 보기'), matching: find.text('계획에 있음')), findsOneWidget);
     expect(box(t, '식사하면서 영상 보기').onChanged, isNotNull);
   });
 
-  testWidgets('이미 있는 이름(띄어쓰기 무시)·주말에만 있는 이름은 못 고른다', (t) async {
+  testWidgets('이미 있는 이름(띄어쓰기 무시)·토·일만 고른 이름은 못 고른다', (t) async {
     final s = PlanStore(plans());
     await t.runAsync(() async {
-      await s.saveItems([(null, '이불정리', PlanKind.doIt)], today);
-      await s.saveWeekend([(null, '고관절 풀기', PlanKind.doIt)], today);
+      await s.saveItems([(null, '이불정리', PlanKind.doIt), (null, '고관절 풀기', PlanKind.doIt)], today);
+      await s.saveDays('p2', {6, 7}, today);
     });
     await show(t, s);
     expect(box(t, '이불 정리').onChanged, isNull);
-    expect(find.descendant(of: tile('이불 정리'), matching: find.text('평일 계획에 있음')), findsOneWidget);
+    expect(find.descendant(of: tile('이불 정리'), matching: find.text('계획에 있음')), findsOneWidget);
     expect(box(t, '고관절 풀기').onChanged, isNull);
-    expect(find.descendant(of: tile('고관절 풀기'), matching: find.text('주말 계획에 있음')), findsOneWidget);
+    expect(find.descendant(of: tile('고관절 풀기'), matching: find.text('계획에 있음')), findsOneWidget);
     expect(find.descendant(of: tile('창 열고 환기'), matching: find.text('3분')), findsOneWidget);
   });
 
@@ -116,12 +116,12 @@ void main() {
     await t.tap(button);
     await settleUntil(t, find.text('계획은 30개까지'));
     expect(file.readAsStringSync(), before);
-    expect(find.text('평일 계획에 넣기 (2)'), findsOneWidget);
+    expect(find.text('계획에 넣기 (2)'), findsOneWidget);
     expect(box(t, '이불 정리').value, isTrue);
 
     await pick(t, '창 열고 환기'); // 빼기
     await t.tap(button);
-    await settleUntil(t, find.text('1개를 평일 계획에 넣었습니다'));
+    await settleUntil(t, find.text('1개를 계획에 넣었습니다'));
     expect(rowsIn(lastList()).last, 'p30 do 이불 정리');
   });
 
@@ -139,7 +139,7 @@ void main() {
     await t.tap(button);
     await t.pump();
     expect(find.text('저장하지 못했습니다'), findsOneWidget);
-    expect(find.text('평일 계획에 넣기 (1)'), findsOneWidget);
+    expect(find.text('계획에 넣기 (1)'), findsOneWidget);
   });
 
   testWidgets("설정 맨 아래 '추천 DO · DON'T' → 추천 화면 / 도움말 1절에 안내", (t) async {

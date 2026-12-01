@@ -56,9 +56,12 @@ void main() {
     expect(s.dueOn(d(5)), {run, night});
     await s.toggleHold(d(6), run, d(10));
     expect(s.dueOn(d(6)), {night});
-    expect(s.dueOn(d(10)), {night}); // 토요일 — 평일 DO는 기본 보류, 평일 DON'T는 주말에도
-    await s.toggleHold(d(10), run, d(10)); // 그날만 풀기
-    expect(s.dueOn(d(10)), {run, night});
+    await s.saveDays(run, {1, 2, 3, 4, 5}, d(5));
+    expect(s.dueOn(d(10)), {night}); // 토요일 — 안 고른 요일엔 목록에 없다
+    await s.toggleHoliday(d(9)); // 금요일을 휴일로 — 토·일을 안 고른 것은 기본 보류
+    expect(s.dueOn(d(9)), {night});
+    await s.toggleHold(d(9), run, d(10)); // 그날만 풀기
+    expect(s.dueOn(d(9)), {run, night});
     expect(s.dueOn(d(4)), isEmpty);
   });
 
