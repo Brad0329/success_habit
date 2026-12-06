@@ -20,6 +20,7 @@ F-105·F-106에 26개, F-108에 23개를 돌렸다). 고른 것이 0개인 것�
 결과를 다음 커밋 메시지에 적는다(기록을 남기는 몫은 AI에게 있다 — 조용히 넘기지 않는다).
 
 **커밋에 드는 파일** = 이미 올린 것(`git diff --cached`) + 같은 명령 앞쪽 `git add`의 경로 — 훅은 그 `git add`보다 먼저 돈다.
+색인과 `-F` 파일은 훅 입력의 `cwd`(명령이 도는 곳) 기준이다 — worktree의 커밋을 메인 저장소 기준으로 보면 경고가 빠진다.
 메시지는 `-F <파일>`(이 저장소의 표준, 팩_Windows_PowerShell.md) 또는 `-m "…"`에서 읽는다. 둘 다 아니면(amend --no-edit 등) 보지 않는다.
 
 **훅이 고장 나면 경고 없이 통과시킨다**(이유는 stderr) — 경고가 안 나왔다고 규칙을 지킨 것은 아니다.
@@ -34,7 +35,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from hook_io import read_command, warn
+from hook_io import read_input, warn
 
 ROOT = Path(os.environ.get("CLAUDE_PROJECT_DIR") or Path(__file__).resolve().parents[2])
 
@@ -133,14 +134,17 @@ def _staged(root: Path) -> list[str]:
 
 
 def main() -> int:
-    command = read_command("commit_mutation_check")
-    if command is None:
+    data = read_input("commit_mutation_check")
+    if data is None:
         return 0
+    command = (data.get("tool_input") or {}).get("command", "")
+    # 명령이 도는 곳(훅 입력의 cwd) — implementer 에이전트는 git worktree에서 커밋하는데 CLAUDE_PROJECT_DIR는 메인 저장소다(2026-12-06).
+    root = Path(data.get("cwd") or ROOT)
     try:
-        message = message_of(command, ROOT)
+        message = message_of(command, root)
         if message is None:
             return 0
-        found = problems(message, _staged(ROOT) + add_paths(command))
+        found = problems(message, _staged(root) + add_paths(command))
     except Exception as e:
         # 훅 결함으로 커밋을 막지 않는다. 조용히 넘기지 않고 이유를 남긴다.
         print(f"commit_mutation_check: 검사하지 못해 통과시킨다 ({e})", file=sys.stderr)

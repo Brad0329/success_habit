@@ -163,3 +163,26 @@ def test_cp949_콘솔에서도_경고가_ASCII로_나가고_커밋은_막지_않
     assert "permissionDecision" not in out["hookSpecificOutput"]
     assert "결과가 없다" in out["hookSpecificOutput"]["additionalContext"]
     assert "결과가 없다" in out["systemMessage"]
+
+
+def test_worktree에서_커밋하면_그_worktree의_색인과_메시지를_본다(tmp_path):
+    # 2026-12-06 implementer 에이전트는 git worktree에서 커밋한다. CLAUDE_PROJECT_DIR는 여전히 메인 저장소라,
+    # 그것을 보면 메인의 색인(테스트 파일 없음)과 메인의 낡은 .commit_msg.txt를 읽어 경고가 빠진다.
+    # 훅 입력의 cwd(명령이 도는 곳)를 봐야 한다.
+    main_repo, worktree = tmp_path / "main", tmp_path / "wt"
+    for d in (main_repo, worktree):
+        d.mkdir()
+        subprocess.run(["git", "init"], cwd=d, check=True, capture_output=True)
+    (main_repo / ".commit_msg.txt").write_text("문서: 옛 메시지\n", encoding="utf-8")
+    (worktree / "tests").mkdir()
+    (worktree / "tests" / "test_a.py").write_text("x = 1\n", encoding="utf-8")
+    subprocess.run(["git", "add", "tests/test_a.py"], cwd=worktree, check=True, capture_output=True)
+    (worktree / ".commit_msg.txt").write_text("검증: 전체 통과\n", encoding="utf-8")
+    env = dict(os.environ, CLAUDE_PROJECT_DIR=str(main_repo))
+    p = subprocess.run(
+        [sys.executable, str(HOOK)],
+        input=json.dumps({"cwd": str(worktree), "tool_input": {"command": "git commit -F .commit_msg.txt"}}),
+        capture_output=True, text=True, encoding="utf-8", env=env,
+    )
+    assert p.returncode == 0, p.stderr
+    assert "결과가 없다" in json.loads(p.stdout)["systemMessage"]
