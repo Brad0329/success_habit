@@ -1,9 +1,9 @@
 ---
 name: approval-audit
-description: Phase 종료 시 승인 대기(permission prompt)의 원인을 트랜스크립트에서 세어 분류하고, 처방(호출 습관 / 허용 규칙 / 훅)을 고른 뒤 반영·커밋한다. 사용자가 /approval-audit 로 부를 때만 실행한다.
+description: 승인 창이 반복될 때 승인 대기(permission prompt)의 원인을 트랜스크립트에서 세어 분류하고, 처방(호출 습관 / 허용 규칙 / 훅)을 고른 뒤 반영·커밋한다. 사용자가 /approval-audit 로 부를 때만 실행한다.
 ---
 
-# 승인 대기 점검 (Phase 종료용)
+# 승인 대기 점검
 
 세션이 느리게 느껴질 때 줄여야 할 것은 대개 테스트가 아니라 **승인 대기**다.
 이 스킬은 그것을 **추측이 아니라 트랜스크립트를 세어서** 처리한다.
@@ -11,7 +11,7 @@ description: Phase 종료 시 승인 대기(permission prompt)의 원인을 트�
 
 ## 언제 부르는가
 
-- **Phase 종료 시.** 단 **셸 호출이 100건 이상 쌓였을 때만** 의미가 있다 —
+- **승인 창이 반복될 때**(2026-12-06부터 Phase 종료마다 하지 않는다 — auto 모드에서 셸 승인 창 0건). 단 **셸 호출이 100건 이상 쌓였을 때만** 의미가 있다 —
   짧은 구간의 노이즈에 규칙을 맞추면 규칙만 늘고 효과는 없다. 스크립트가 이 조건을 강제한다
   (미달이면 exit 2로 멈춘다. `--sessions N`으로 이전 세션을 합칠 수 있다).
 - **사용자 호출 전용이다.** 설정을 바꾸는 일을 알아서 시작하지 않는다.
@@ -80,9 +80,10 @@ python scripts/measure_approvals.py
 
 - 규칙: **`.claude/settings.local.json`의 `permissions.allow`에만** 넣는다 — `settings.json`의
   `allow`는 이 환경에서 효력이 없다(실측). 패턴에 역슬래시를 쓰지 않는다(슬래시 경로).
-- 훅: 동봉 차단 훅은 **최대 6종**(`no_redundant_cd`(cd 복합·루트 `git -C`)·`no_output_filter`·`no_inline_python`·
-  `no_scratchpad_path`·`no_shell_file_write` + 선택형 `no_targeted_flutter_test` — Flutter 프로젝트용, 이 저장소에는 있다).
-  같은 PreToolUse에 승인 대기와 무관한 검증 훅 `commit_mutation_check`(테스트가 든 커밋의 변이 확인, Phase 007 A3)도 있다 — 이 점검 대상이 아니다.
+- 훅: 템플릿의 동봉 차단 훅은 최대 6종(`no_redundant_cd`(cd 복합·루트 `git -C`)·`no_output_filter`·`no_inline_python`·
+  `no_scratchpad_path`·`no_shell_file_write`·선택형 `no_targeted_flutter_test`). **이 저장소에는 `no_redundant_cd`만 있다** —
+  나머지는 auto 모드에서 셸 승인 창 0건이라 2026-12-06에 뗐다(`노하우_승인_대기_최소화.md` §6). 실측에서 셸 명령 창이 다시 늘면
+  그 표의 훅을 되살릴지 사용자에게 제안한다.
   `session_context`는 차단이 아니라 SessionStart 주입 훅이라 이 점검 대상이 아니다. `log_permission_request`
   (PermissionRequest)는 측정용 기록 훅이다 — 막지 않으며, 이 점검의 재료를 만든다. **개수를 외우지 말고
   `.claude/hooks/`의 실제 파일과 settings.json 등록 항목을 대조한다.** 등록은 **matcher
@@ -95,10 +96,10 @@ python scripts/measure_approvals.py
   무력화된다**(2026-08-22에 4개 훅이 전부 이 상태였다).
 - **등록 후 반드시 ① 막히는 명령 ② 정상 명령을 둘 다, Bash·PowerShell 양쪽에서 실제로 부른다.**
   통과하는 쪽만 보면 죽은 훅과 정상 훅의 증상이 완전히 같다.
-- 습관: CLAUDE.md의 '작업 속도 규칙'에 한 줄. **다만 문서로 안 막히면 훅으로 옮긴다** —
+- 습관: CLAUDE.md '알려진 함정'의 '셸 명령' 글머리에 한 줄. **다만 문서로 안 막히면 훅으로 옮긴다** —
   `cd` 함정은 문서에 두 곳이나 적혀 있었는데도 한 세션에서 154회 반복됐다.
 
-### 5. 검증 — 스크립트·훅을 고쳤다면 (설정 파일만 고쳤으면 CLAUDE.md '테스트 규칙'이 적은 테스트 하나)
+### 5. 검증 — 스크립트·훅을 고쳤다면 (설정 파일만 고쳤으면 CLAUDE.md '테스트 규칙'이 적은 테스트 하나 — `settings.json` 훅 등록은 대응 테스트가 없으니 4단계대로 막히는 명령·정상 명령을 실제로 불러 확인)
 
 `python -m pytest tests/` (훅과 다른 측정기가 이 스크립트와 서로 import한다)
 
@@ -129,5 +130,5 @@ git commit -F .commit_msg.txt
 ## 관련 문서
 
 - `docs/playbooks/노하우_승인_대기_최소화.md` — 규칙 작성법, 안 걸리는 호출 형태, 측정법
-- `CLAUDE.md` '작업 속도 규칙' / '허용의 기준은 위험이다'(불변 규칙)
+- `CLAUDE.md` '허용의 기준은 위험이다'(불변 규칙) / '알려진 함정'의 '셸 명령'
 

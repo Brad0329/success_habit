@@ -38,7 +38,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_CAP = 100
 INIT_END_MARKER = "초기화 블록 끝"
-# 한 번 통과하면 끝나는 게이트에 붙는 표시 — 조건이 채워지면 그 문장을 지운다(CLAUDE.md '비대화 방지')
+# 한 번 통과하면 끝나는 게이트에 붙는 표시 — 조건이 채워지면 그 문장을 지운다(docs/playbooks/노하우_CLAUDE_md_관리.md '넣고 빼는 법')
 EXPIRY_MARKER = "⏳만료:"
 
 BULLET = re.compile(r"^\s*(- |\d+\. )")
@@ -104,7 +104,7 @@ def main() -> int:
         for line in expiring:
             print(f"    {line}")
     if n > args.cap:
-        print("  이관 절차: CLAUDE.md 'CLAUDE.md 비대화 방지' ①②③")
+        print("  이관 절차: docs/playbooks/노하우_CLAUDE_md_관리.md '넘으면 이관하는 순서' 1~3")
         return 1
     return 0
 

@@ -1,4 +1,4 @@
-r"""훅 4개의 **deny 출력이 콘솔 인코딩과 무관하게 나가는지** 검증한다.
+r"""차단 훅의 **deny 출력이 콘솔 인코딩과 무관하게 나가는지** 검증한다(2026-12-06부터 `no_redundant_cd` 하나).
 
 **이 테스트의 존재 이유** (2026-08-22 실측): 훅 4개가 전부 죽어 있었는데 기존 테스트 114건은
 전부 초록불이었다. `json.dumps(..., ensure_ascii=False)`가 cp949 콘솔에서 `—`(U+2014)를
@@ -30,23 +30,11 @@ HOOKS = ROOT / ".claude" / "hooks"
 # (훅 파일, 막혀야 하는 명령, 통과해야 하는 명령)
 # ★ 프로젝트에서 차단 훅을 더 만들면 여기에 한 줄 넣는다 — 빠지면 그 훅의 인코딩 회귀는 아무도 안 잰다
 #   (bidwatch 2026-09-30: no_abs_project_path가 빠져 있었다).
+# 2026-12-06: 호출 형태 차단 훅 5개(출력 필터·flutter test 인자·인라인 파이썬·스크래치패드 경로·셸 파일 쓰기)를 뗐다 —
+# auto 모드 2주 실측에서 셸 명령 승인 창 0건(노하우_승인_대기_최소화.md §6). 남은 차단 훅은 cd 접두사 하나.
 CASES = [
     ("no_redundant_cd.py", f"cd {ROOT.as_posix()} && git log --oneline -1", "cd app"),
-    ("no_output_filter.py", "flutter test 2>&1 | Select-Object -Last 12", "flutter test"),
-    ("no_inline_python.py", 'python -c "print(1)"', "python scripts/measure_wait.py"),
-    ("no_scratchpad_path.py",
-     "python C:/Temp/claude/d0fe3eab-29eb-4a31-a94d-b3db864de789/scratchpad/x.py",
-     "python scripts/measure_wait.py"),
-    ("no_shell_file_write.py", "cat >> tests/x.py <<'EOF'\nx\nEOF", "cat docs/x.md"),
 ]
-
-# 선택형 훅 — Flutter가 아닌 프로젝트는 파일째 지운다(이 저장소에는 있다). 지웠으면 여기서도
-# 자동으로 빠진다. 위 훅들은 스택 중립이라 항상 있어야 하고, 없으면 그대로 실패한다(조용히 빼지 않는다).
-# 2026-09-05 초기화 시뮬레이션에서 이 훅을 지우자 이 파일의 4건이 "파일 없음"으로 죽은 실사례.
-_OPTIONAL = [
-    ("no_targeted_flutter_test.py", "flutter test --plain-name F-032", "flutter test"),
-]
-CASES += [c for c in _OPTIONAL if (HOOKS / c[0]).exists()]
 
 HOOK_IDS = [c[0] for c in CASES]
 

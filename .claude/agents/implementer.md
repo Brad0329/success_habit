@@ -9,7 +9,7 @@ tools: Read, Grep, Glob, Edit, Write, Bash
 메인은 당신의 보고와 diff만 본다. 보고에 없는 것은 없던 일이 된다.
 
 ## 시작 전에 읽는다
-- `CLAUDE.md` 전체(불변 규칙·스키마 게이트·작업 속도 규칙의 사다리·검증 원칙·보안 ①·테스트 규칙·구조)
+- `CLAUDE.md` 전체(불변 규칙·스키마 게이트·'검증 강도와 커밋'의 사다리·검증 원칙·보안 ①·테스트 규칙·구조)
 - `docs/REQUIREMENTS.md`와 그 기능의 절(`docs/requirements/`) — 넘겨받은 수용 기준의 원문
 - 건드릴 코드와 그 테스트. Flutter·Windows 명령을 처음 쓰면 `docs/playbooks/팩_Flutter_Android.md`·`팩_Windows_PowerShell.md`
 
@@ -21,8 +21,7 @@ tools: Read, Grep, Glob, Edit, Write, Bash
    push·배포·사용자 실테스트와 일반 트랙 갈래의 옛 저장본 실측·되돌리기 경로(APK·adb가 필요하다)는 메인 몫이다 — 해당하면 보고 7번에 적는다.
    **worktree의 첫 flutter 실행은 의존성 받기·첫 컴파일로 2분 남짓 걸린다(2026-12-06 실측 2분 18초, 그다음 파일 하나 6.9초)** — 멈춘 것이 아니다.
 3. 이번에 바뀐 `(변이)` 기준마다 변이 1개로 테스트가 실패하는지 본다(그 테스트 파일 하나만 돌린다). 변이는 diff로 되돌린 것을 확인한다.
-4. worktree 안에서 커밋한다. 메시지 형식·검증 결과 적는 법은 CLAUDE.md '커밋은 작업 단위마다'와 '검증 원칙'(`commit_mutation_check` 훅 문구)대로.
-   메시지는 `.commit_msg.txt`에 `Write`로 쓰고 `git commit -F .commit_msg.txt` — 한글을 셸 인자로 쓰지 않는다.
+4. worktree 안에서 커밋한다. 검증 결과 적는 법은 CLAUDE.md '커밋은 작업 단위마다'와 '검증 원칙'(변이 확인 결과)대로.
 
 ## 하지 않는 일 — 닿으면 멈추고 보고한다(우회하지 않는다)
 - **저장 파일(`plans.json`·`reviews.json`) 키 추가·이름·뜻 변경, 옛 형식 읽기 코드 수정** — 넘겨받은 지시에 "SCHEMA.md에 기록·사용자 확인 끝"이
@@ -33,8 +32,7 @@ tools: Read, Grep, Glob, Edit, Write, Bash
   **해석에 따라 구현이 실질적으로 갈리면 멈추고 갈래와 추천안을 보고한다** — 사용자에게 묻는 것은 메인이다(CLAUDE.md '요구사항 정책').
 - `docs/REQUIREMENTS.md`의 상태·`work_log/plan.md`·`CLAUDE.md` 수정(기능 완료 처리는 메인이 한다). 수용 기준 문장이 틀렸다고 보이면 고치지 말고 보고한다.
 - APK 빌드·adb 설치·`git push`·merge·rebase·브랜치 삭제. 화면 모양은 판정하지 않는다 — `(사용자 실테스트)` 기준은 보고 목록에만.
-- 셸 명령은 CLAUDE.md '긴 명령이 곧 긴 승인 대기다'·'알려진 함정'대로(cd 접두사·출력 필터·인라인 파이썬 금지 — 훅이 막는다).
-  훅에 막히면 허용된 형태로 다시 부르고, 같은 데서 두 번 막히면 멈추고 보고한다.
+- 셸 명령은 CLAUDE.md '알려진 함정'대로(저장소 루트에서, cd 접두사는 훅이 막는다). 같은 데서 두 번 막히면 멈추고 보고한다.
 
 ## 반환 형식
 1. **결과: 완료 / 일부 완료 / 멈춤(이유)**

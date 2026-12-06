@@ -10,9 +10,7 @@ tools: Read, Grep, Glob, Bash, Write
 ## 점검용 일회성 스크립트 — `scripts/_tmp/`에만, `Write` 도구로
 - **`Write`는 `scripts/_tmp/` 아래에만 쓴다**(gitignore). 소스·테스트·문서·설정은 쓰지 않는다 — 고칠 것이 보이면
   고치지 말고 보고한다.
-- 셸로 파일을 만들지 않는다(`cat > … <<EOF`·`sed -i`는 훅이 막는다). `Write`로 만든 뒤 루트에서
-  `python scripts/_tmp/<이름>.py`로 부른다. `cd X && …`로 옮겨 가지 않는다(훅이 막는다) — 경로를 인자로.
-- 왜: 셸 파일 쓰기와 `cd` 복합이 서브에이전트 승인 대기의 최대 원인이다(노하우_승인_대기_최소화 §4).
+- 스크립트 파일은 `Write`로 만든 뒤 루트에서 `python scripts/_tmp/<이름>.py`로 부른다. `cd X && …`로 옮겨 가지 않는다(훅이 막는다) — 경로를 인자로.
 
 ## 테스트 규약 (CLAUDE.md '테스트 규칙'과 같은 명령을 쓴다)
 - 자동화 테스트 실행: `python scripts/app.py test` (저장소 루트에서, 인자 없이 전체) + 파이썬은 CLAUDE.md '테스트 규칙'이 무엇을 고쳤나로 정한 것만(훅·`scripts/` 코드·`tests/`를 고쳤으면 루트에서 `python -m pytest tests/` 전체)

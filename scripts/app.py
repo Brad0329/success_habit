@@ -8,7 +8,6 @@
 
 인자는 그대로 flutter에 넘기고, flutter의 종료 코드를 그대로 돌려준다.
 `analyze`(인자 없이)만 예외 — 뒤이어 복잡도 지표(dart_code_linter)도 돌리고 둘 중 하나라도 실패면 실패.
-`test`의 인자는 `no_targeted_flutter_test` 훅이 이 스크립트 호출에도 똑같이 막는다(파일 하나·failures-only만 연다).
 """
 
 from __future__ import annotations
