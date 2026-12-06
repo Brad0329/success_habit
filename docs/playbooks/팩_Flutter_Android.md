@@ -18,6 +18,9 @@
 - **`adb devices`가 비면 OS가 기기를 보는지부터 확인한다**(`Get-PnpDevice` 등).
   USB 테더링이 켜져 있으면 ADB 인터페이스가 안 열리고, 제조사 보안 기능(삼성 Auto Blocker)이
   USB 명령을 막기도 한다.
+- **스크린샷 전에 화면이 켜져 있는지 본다** — `adb shell dumpsys power | grep mWakefulness`가 `Awake`가 아니면(`Dozing`·`Asleep`) 검은 화면만 찍힌다.
+  잠금은 풀지 않는다(사용자 폰) — 사용자에게 켜 달라고 하거나 점검을 건너뛰고 그 사실을 적는다.
+  **접는 폰(SM-F971N)은 화면이 둘이라 `screencap -p`만 주면 PNG 대신 경고 글이 저장된다** — `adb shell dumpsys SurfaceFlinger --display-id`로 id를 보고 `screencap -d <id> -p`(2026-12-06 실측).
 - **adb는 PATH에 없다 — 전체 경로를 글자 그대로(리터럴) 쓴다.** `& (Join-Path …)` 같은
   변수 시작 형태는 허용 규칙에 안 걸려 매번 확인을 묻는다(실측 대기 77.8초, adb 실행은 2~5초).
   허용 규칙도 그 리터럴 경로로 `settings.local.json`에 등록한다(`settings.json`의 allow는 무효) —
