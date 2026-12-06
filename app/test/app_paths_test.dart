@@ -13,10 +13,18 @@ void main() {
     expect(planFileName, 'plans.json');
     expect(reviewFileName, 'reviews.json');
     expect(logFileName, 'chaerok.log');
+    // F-111·F-112 (SCHEMA 변경 이력 2026-12-06)
+    expect(const AppPaths('/f').aiComments.path, '/f/plans/ai_comments.json');
+    expect(const AppPaths('/f').settings.path, '/f/settings');
+    expect(aiCommentsFileName, 'ai_comments.json');
+    expect(apiKeyFileName, 'gemini_api_key.txt');
+    expect(settingsPasswordFileName, 'settings_password.txt');
+    expect(dayPromptFileName, 'ai_prompt_day.txt');
+    expect(periodPromptFileName, 'ai_prompt_period.txt');
   });
 
   test('저장 파일 이름은 app_paths.dart에서만 적는다(Phase 007 B10 — 다른 파일이 조합하면 여기 고정이 안 걸린다)', () {
-    final literal = RegExp(r"[/'](plans\.json|reviews\.json|chaerok\.log)'");
+    final literal = RegExp(r"[/'](plans\.json|reviews\.json|chaerok\.log|ai_comments\.json|\w+\.txt)'");
     final hits = <String>[];
     for (final f in Directory('lib').listSync().whereType<File>().where((f) => f.path.endsWith('.dart'))) {
       for (final (k, line) in f.readAsLinesSync().indexed) {
@@ -24,7 +32,7 @@ void main() {
         if (literal.hasMatch(line)) hits.add('${f.uri.pathSegments.last}:${k + 1}');
       }
     }
-    expect(hits.length, 3, reason: '$hits');
+    expect(hits.length, 8, reason: '$hits');
     expect(hits.every((h) => h.startsWith('app_paths.dart:')), isTrue, reason: '$hits');
   });
 }

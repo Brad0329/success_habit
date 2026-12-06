@@ -53,10 +53,11 @@ void main() {
     final ktChannels = {for (final m in RegExp(r'MethodChannel\([^,]+,\s*"([^"]+)"\)').allMatches(kt)) m.group(1)!};
     expect(dartChannels, {'chaerok/app'});
     expect(ktChannels, dartChannels);
-    // 인자가 있는 호출(F-103 openUrl)도 잡게 — 이름 뒤가 `)`든 `,`든.
-    final called = {for (final m in RegExp(r"invokeMethod<\w+>\('(\w+)'[,)]").allMatches(dart)) m.group(1)!};
+    // 인자가 있는 호출(F-103 openUrl)도 잡게 — 이름 뒤가 `)`든 `,`든. 목록을 받는 invokeListMethod(AI 공유 shareTargets)도.
+    final called = {for (final m in RegExp(r"invoke(?:List)?Method<\w+>\('(\w+)'[,)]").allMatches(dart)) m.group(1)!};
     final handled = {for (final m in RegExp(r'"(\w+)" ->').allMatches(kt)) m.group(1)!};
-    expect(called, {'filesDir', 'refreshWidget', 'openUrl', 'takeFocusToday'}, reason: '정규식이 비어 통과하지 않게');
+    expect(called, {'filesDir', 'refreshWidget', 'openUrl', 'takeFocusToday', 'shareTargets', 'shareText'},
+        reason: '정규식이 비어 통과하지 않게');
     expect(handled, called);
   });
 

@@ -4,8 +4,11 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import 'ai_comments.dart';
+import 'ai_settings.dart';
 import 'app_menu.dart';
 import 'app_paths.dart';
+import 'gemini.dart';
 import 'help_screen.dart';
 import 'log.dart';
 import 'plan_screen.dart';
@@ -41,14 +44,19 @@ Future<void> main() async {
   // F-102 홈 화면 위젯 요약 — 계획이 바뀔 때·앱이 다시 앞으로 올 때 다시 쓴다.
   final widgetSync = WidgetSync(plans, paths.widgetSummary)..start();
   await widgetSync.sync();
-  runApp(ChaerokApp(plans: plans));
+  // F-111~113 AI 코멘트 — 설정 값(settings/)·하루 코멘트(plans/ai_comments.json)는 계획과 따로 파일.
+  final ai = AiKit(settings: AiSettings(paths.settings), comments: AiCommentStore(paths.aiComments), gemini: Gemini());
+  runApp(ChaerokApp(plans: plans, ai: ai));
 }
 
 class ChaerokApp extends StatelessWidget {
-  const ChaerokApp({super.key, required this.plans});
+  const ChaerokApp({super.key, required this.plans, this.ai});
 
   /// F-016 계획 — 첫 화면이자 설정 화면의 내용.
   final PlanStore plans;
+
+  /// F-111~113 AI 코멘트(main이 늘 넣는다 — null이면 AI 버튼·설정 묶음이 없다).
+  final AiKit? ai;
 
   @override
   Widget build(BuildContext context) {
@@ -60,11 +68,11 @@ class ChaerokApp extends StatelessWidget {
       builder: (ctx, child) => AppNav(
         // 맨 밑 화면이 계획이라 메뉴의 '계획'은 위를 걷어내고 내려간다(같은 화면을 둘 만들지 않는다).
         openPlan: (c) => Navigator.of(c).popUntil((r) => r.isFirst),
-        openSettings: (c) => _push(c, SettingsScreen(plans: plans)),
+        openSettings: (c) => _push(c, SettingsScreen(plans: plans, ai: ai?.settings)),
         openHelp: (c) => _push(c, const HelpScreen()),
         child: guardTextScale(ctx, child),
       ),
-      home: PlanScreen(store: plans),
+      home: PlanScreen(store: plans, ai: ai),
     );
   }
 

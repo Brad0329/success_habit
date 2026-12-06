@@ -10,6 +10,15 @@ const planFileName = 'plans.json';
 /// [AppPaths.plans] 안의 하루 평가 파일(사용자 데이터, F-024).
 const reviewFileName = 'reviews.json';
 
+/// [AppPaths.plans] 안의 하루 AI 코멘트 파일(사용자 데이터, F-112 — SCHEMA 변경 이력 2026-12-06).
+const aiCommentsFileName = 'ai_comments.json';
+
+/// [AppPaths.settings] 안의 설정 값 파일(사용자 설정, F-111 — 값 하나에 파일 하나). 채록 시절 같은 이름 파일이 남아 있으면 그대로 읽는다.
+const apiKeyFileName = 'gemini_api_key.txt';
+const settingsPasswordFileName = 'settings_password.txt';
+const dayPromptFileName = 'ai_prompt_day.txt';
+const periodPromptFileName = 'ai_prompt_period.txt';
+
 /// files 폴더의 앱 로그(산출물 — 1MB 넘으면 `.1`로 밀어 둔다).
 const logFileName = 'chaerok.log';
 
@@ -21,6 +30,12 @@ class AppPaths {
 
   /// 계획([planFileName])·하루 평가([reviewFileName]).
   Directory get plans => Directory('$root/plans');
+
+  /// F-112 하루 AI 코멘트([aiCommentsFileName]) — 계획 폴더 안, 계획·평가와 따로 파일.
+  File get aiComments => File('$root/plans/$aiCommentsFileName');
+
+  /// F-111 AI 설정 값(키·비밀번호·프롬프트 — 값 하나에 파일 하나).
+  Directory get settings => Directory('$root/settings');
 
   /// F-102 홈 화면 위젯 요약(산출물). 위젯(Kotlin `PlanWidget`)이 같은 이름을 읽는다.
   File get widgetSummary => File('$root/widget/today.json');

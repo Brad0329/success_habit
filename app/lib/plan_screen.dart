@@ -4,12 +4,15 @@
 /// F-031: 평일을 눌러 '휴일로 지정'(토·일을 고른 계획이 나타난다, F-108) — 휴일 날짜 숫자는 빨갛게. 그날 기본 보류된 계획은 길게 눌러 그날만 풀기.
 /// F-024: 체크 목록 맨 아래 '하루 평가하기' 칸(자동 저장) + 평가를 쓴 날을 누르면 그 칸이 커진 말풍선(목업 '가', 2026-11-13).
 /// F-042: 오늘 목록에 '🔥 N일'(연속)·직전 놓침 강조(옅은 빨강 줄 + 문구), 두 번 연속 놓친 날은 달력 칸 오른쪽 위 빨간 점(목업 2026-11-26 "이대로").
+/// F-112: '하루 평가하기' 칸 아래 하루 AI 코멘트(`ai_comment_view.dart`).
 library;
 
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import 'ai_comment_view.dart';
+import 'ai_comments.dart';
 import 'app_menu.dart';
 import 'log.dart';
 import 'plan_dialogs.dart';
@@ -26,6 +29,7 @@ class PlanScreen extends StatefulWidget {
     this.now = DateTime.now,
     this.openUrl = platform.openExternalUrl,
     this.takeFocusToday = platform.takeFocusToday,
+    this.ai,
   });
   final PlanStore store;
   final DateTime Function() now;
@@ -35,6 +39,9 @@ class PlanScreen extends StatefulWidget {
 
   /// F-102 위젯을 눌러 열렸는가(한 번 물으면 지워진다) — 켤 때와 다시 앞으로 올 때 묻는다.
   final Future<bool> Function() takeFocusToday;
+
+  /// F-112·F-113 AI 코멘트 — null이면 AI 버튼이 없다(앱은 main이 늘 넣는다, 다른 기능 테스트는 비운다).
+  final AiKit? ai;
 
   @override
   State<PlanScreen> createState() => _PlanScreenState();
@@ -275,7 +282,7 @@ class _PlanScreenState extends State<PlanScreen> with WidgetsBindingObserver {
           tooltip: '통계',
           icon: const Icon(Icons.bar_chart),
           onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
-              builder: (_) => PlanStatsScreen(store: s, now: widget.now))),
+              builder: (_) => PlanStatsScreen(store: s, now: widget.now, ai: widget.ai))),
         ),
         IconButton(
           tooltip: '이전 달',
@@ -644,6 +651,9 @@ class _PlanScreenState extends State<PlanScreen> with WidgetsBindingObserver {
       if (_note != null)
         Text(_note!, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error)),
       if (!future) ..._reviewBox(theme),
+      // F-112 오늘·지난 날만(미래는 평가 칸도 버튼도 없다). 날짜마다 새로 — 받는 중이던 상태가 다른 날로 넘어가지 않게.
+      if (!future && widget.ai != null)
+        DayAiComment(key: ValueKey('ai-day-${dayKey(_sel)}'), kit: widget.ai!, store: s, day: _sel, now: widget.now),
     ];
   }
 

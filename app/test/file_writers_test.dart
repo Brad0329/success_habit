@@ -18,6 +18,8 @@ const _helper = 'atomic_file.dart';
 /// lib 파일 → (쓰기 호출 수, 쓰는 주체, 근거).
 /// 쓰는 주체: ui = 메인 화면 엔진만 / multi = 둘 이상.
 const registry = <String, (int, String, String)>{
+  'ai_comments.dart': (1, 'ui', 'F-112 하루 AI 코멘트(plans/ai_comments.json) — 계획 화면만'),
+  'ai_settings.dart': (1, 'ui', 'F-111 AI 설정 값(settings/*.txt) — 설정 화면만'),
   'log.dart': (1, 'ui', '덧붙이기(append)만 — 줄이 섞일 뿐 내용을 덮지 않는다'),
   'plans.dart': (1, 'ui', 'F-016 계획 화면·설정 편집 화면만'),
   'widget_summary.dart': (1, 'ui', 'F-102 위젯 요약 — 앱만 쓰고 위젯(Kotlin)은 읽기만 한다'),
