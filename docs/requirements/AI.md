@@ -84,7 +84,7 @@
   - [공유 ↗] → 아래에서 올라오는 목록: 맨 위 '복사'(클립보드 + "복사했습니다"), 그 아래 **폰에 깔려 있고 글 공유(ACTION_SEND text/plain)를 받는** 앱만, 고정 목록 순서
   - 고정 목록(코드 상수, 패키지 이름): ChatGPT `com.openai.chatgpt` · Gemini `com.google.android.apps.bard` · Claude `com.anthropic.claude` · Perplexity `ai.perplexity.app.android` ·
     Copilot `com.microsoft.copilot` · Grok `ai.x.grok` · DeepSeek `com.deepseek.chat` · 뤼튼 `com.wrtn.app` · 카카오톡 `com.kakao.talk`(맨 끝).
-    **이름은 기억으로 적었다(실기기 미확인 2026-12-06 — 폰 미연결)** — 앱이 실행 중에 '깔림 + 공유 받음'으로 거르니 틀린 이름은 안 보일 뿐 고장 나지 않는다. 실테스트에서 보이는 앱을 확인한다
+    **실기기 확인(2026-12-06, SM-F971N 1대, `cmd package query-activities -a SEND -t text/plain`)**: Gemini·Claude·Perplexity·DeepSeek·카카오톡 5개는 깔려 있고 글 공유를 받는다 / ChatGPT·Copilot·Grok·뤼튼은 그 폰에 없어 이름 미확인 — 앱이 실행 중에 '깔림 + 공유 받음'으로 거르니 틀린 이름은 안 보일 뿐 고장 나지 않는다. 실테스트에서 보이는 앱을 확인한다
   - 앱을 고르면 그 앱으로 바로 보낸다(안드로이드 공유 창을 거치지 않음). 채널 `chaerok/app`에 메서드 둘(`shareTargets` 패키지 목록 → 깔린 것, `shareText` 패키지·글 → 성공 여부)
   - 매니페스트: `<queries>`에 ACTION_SEND text/plain(안드로이드 11+ 패키지 보기 제한)
 - **수용 기준**(테스트: `ai_share_test` · `widget_contract_test`처럼 Dart↔Kotlin 대조):
