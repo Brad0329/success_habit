@@ -20,10 +20,14 @@ const boundaryTested = {
   'plans.dart:maxVideoUrlChars': 'plans_test F-103 — 301자 거부 / 300자 저장',
   'plans.dart:maxOneDayItems': 'plan_days_oneday_test F-106 — 11번째 거부 / 10번째 저장',
   'plan_stats.dart:maxTrendMonths': 'plan_stats_test F-043 — 3달이면 전부 / 4달이면 최근 3달 + 전체 4달',
+  'ai_settings.dart:maxPromptChars': 'ai_settings_test F-111 — 2001자 거부 / 2000자 저장',
+  'gemini.dart:geminiTimeLimit': 'ai_day_comment_test F-112 — 60초 직전엔 기다림 / 60초면 연결 실패',
 };
 
 /// 경계 테스트를 두지 않는 것 — 이유와 함께.
-const excludedLimits = <String, String>{};
+const excludedLimits = <String, String>{
+  'gemini.dart:geminiMaxTokens': 'Gemini 서버가 지키는 답 길이 상한 — 앱은 요청 본문에 싣기만 한다(실리는 값은 ai_day_comment_test 요청 본문이 본다)',
+};
 
 /// lib/에서 상한처럼 생긴 선언을 '파일:이름'으로 모은다.
 Set<String> scanLimitNames() {

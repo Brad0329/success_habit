@@ -1,10 +1,13 @@
 /// F-037 계획 통계 화면 — 기간(빠른 선택·직접)을 골라 항목마다 "성공 / 해야 한 날 · 비율" + 막대(목업 '막대 목록', 2026-11-24).
 /// DO·DON'T 묶음, 맨 위에 묶음별 합계, 지금 목록에 없는 항목은 아래 '지운 항목'. 읽기만 한다.
 /// F-043 맨 아래 '연속 · 달별 추이' — 항목마다 기간 안 최장 연속 + 오늘 기준 최근 3달 비율 막대 + 지난달 대비 ▲▼(목업 2026-11-26 "이대로").
+/// F-113 기간 글 옆 [✦ AI 코멘트] — 계획 있는 기간에만(`ai_comment_view.dart`).
 library;
 
 import 'package:flutter/material.dart';
 
+import 'ai_comment_view.dart';
+import 'ai_comments.dart';
 import 'plan_screen.dart';
 import 'plan_stats.dart';
 import 'plan_streak.dart';
@@ -23,9 +26,12 @@ const _help = '통계는 이렇게 셉니다\n'
     '• 달별 추이 = 기간과 상관없이 오늘 기준 최근 $maxTrendMonths달의 달마다 비율, ▲▼는 지난달 대비 (지금 목록 항목만)';
 
 class PlanStatsScreen extends StatefulWidget {
-  const PlanStatsScreen({super.key, required this.store, this.now = DateTime.now});
+  const PlanStatsScreen({super.key, required this.store, this.now = DateTime.now, this.ai});
   final PlanStore store;
   final DateTime Function() now;
+
+  /// F-113 AI 코멘트 — null이면 버튼이 없다(계획 화면이 넘긴다).
+  final AiKit? ai;
 
   @override
   State<PlanStatsScreen> createState() => _PlanStatsScreenState();
@@ -115,7 +121,7 @@ class _PlanStatsScreenState extends State<PlanStatsScreen> {
           ChoiceChip(label: const Text('직접'), selected: _period == null, onSelected: (_) => _custom()),
         ]),
         const SizedBox(height: 10),
-        Text(range, style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.outline)),
+        _rangeRow(theme, range, all),
         if (widget.store.broken)
           Padding(
             padding: const EdgeInsets.only(top: 8),
@@ -139,6 +145,17 @@ class _PlanStatsScreenState extends State<PlanStatsScreen> {
         ],
       ]),
     );
+  }
+
+  /// 기간 글 + F-113 [✦ AI 코멘트](계획 있는 기간에만 — 검색어와 상관없이 기간 전체를 보낸다).
+  Widget _rangeRow(ThemeData theme, String range, PlanStats all) {
+    final text = Text(range, style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.outline));
+    final ai = widget.ai;
+    if (ai == null || all.isEmpty) return text;
+    return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Expanded(child: Padding(padding: const EdgeInsets.only(top: 12), child: text)),
+      PeriodAiButton(key: ValueKey('ai-period-${dayKey(all.from)}-${dayKey(all.to)}'), kit: ai, store: widget.store, from: all.from, to: all.to, now: widget.now),
+    ]);
   }
 
   /// F-044 검색창 — 검색어가 있으면 아래에 "검색 결과 M개 / 이 기간 N개"(전체 건수를 함께).

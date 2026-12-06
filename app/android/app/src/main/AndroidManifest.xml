@@ -1,5 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- 권한 선언 없음 — 계획 전용 앱이라 알림·마이크·네트워크를 쓰지 않는다(debug/profile 매니페스트의 INTERNET은 Flutter 도구용). -->
+    <!-- 권한은 INTERNET 하나 — F-111~113 AI 코멘트가 사용자 Gemini 키로 Gemini를 부를 때만 쓴다(2026-12-06 사용자 결정). 알림·마이크는 쓰지 않는다. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
         android:label="성공습관"
         android:allowBackup="false"
@@ -53,6 +54,11 @@
     <queries>
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
+            <data android:mimeType="text/plain"/>
+        </intent>
+        <!-- AI 코멘트 공유 — 깔린 AI 앱·카카오톡 중 글 공유를 받는 앱을 찾는다(안드로이드 11+ 패키지 보기 제한, MainActivity shareTargets). -->
+        <intent>
+            <action android:name="android.intent.action.SEND"/>
             <data android:mimeType="text/plain"/>
         </intent>
     </queries>

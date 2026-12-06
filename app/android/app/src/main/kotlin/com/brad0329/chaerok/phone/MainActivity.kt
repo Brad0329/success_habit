@@ -9,8 +9,8 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 /**
- * 채널 "chaerok/app" — Dart가 부르는 기기 기능. 앱 files 폴더 경로·F-103 링크 열기·F-102 위젯으로 열렸는지(lib/platform.dart)와
- * F-102 위젯 다시 그리기(lib/widget_summary.dart).
+ * 채널 "chaerok/app" — Dart가 부르는 기기 기능. 앱 files 폴더 경로·F-103 링크 열기·F-102 위젯으로 열렸는지·
+ * AI 코멘트 공유(깔린 앱 찾기·그 앱으로 글 보내기)(lib/platform.dart)와 F-102 위젯 다시 그리기(lib/widget_summary.dart).
  */
 class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -24,6 +24,8 @@ class MainActivity : FlutterActivity() {
                 }
                 "openUrl" -> result.success(openUrl(call.arguments as? String))
                 "takeFocusToday" -> result.success(takeFocusToday())
+                "shareTargets" -> result.success(shareTargets(call.arguments as? List<*>))
+                "shareText" -> result.success(shareText(call.argument<String>("package"), call.argument<String>("text")))
                 else -> result.notImplemented()
             }
         }
@@ -54,6 +56,33 @@ class MainActivity : FlutterActivity() {
             true
         } catch (e: ActivityNotFoundException) {
             Log.w(TAG, "openUrl: 링크를 열 앱이 없음", e)
+            false
+        }
+    }
+
+    /** AI 코멘트 공유 — 받은 패키지 중 깔려 있고 글 공유(ACTION_SEND text/plain)를 받는 것만, 받은 순서 그대로. */
+    private fun shareTargets(packages: List<*>?): List<String> {
+        if (packages == null) {
+            Log.w(TAG, "shareTargets: 패키지 목록이 아님")
+            return emptyList()
+        }
+        return packages.filterIsInstance<String>().filter { pkg ->
+            val send = Intent(Intent.ACTION_SEND).setType("text/plain").setPackage(pkg)
+            packageManager.queryIntentActivities(send, 0).isNotEmpty()
+        }
+    }
+
+    /** AI 코멘트 공유 — 그 앱으로 글을 바로 보낸다(공유 창을 거치지 않음). 보낼 수 없으면 false. 글은 로그에 남기지 않는다. */
+    private fun shareText(pkg: String?, text: String?): Boolean {
+        if (pkg == null || text == null) {
+            Log.w(TAG, "shareText: 패키지나 글이 없음")
+            return false
+        }
+        return try {
+            startActivity(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text).setPackage(pkg))
+            true
+        } catch (e: ActivityNotFoundException) {
+            Log.w(TAG, "shareText: 받을 앱이 없음($pkg)", e)
             false
         }
     }
