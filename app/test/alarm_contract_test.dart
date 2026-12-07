@@ -5,6 +5,7 @@ import 'dart:io';
 
 import 'package:chaerok/alarm_schedule.dart';
 import 'package:chaerok/app_paths.dart';
+import 'package:chaerok/plans.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _kt = 'android/app/src/main/kotlin/com/brad0329/chaerok/phone';
@@ -37,6 +38,32 @@ void main() {
       expect(v, isA<List<Object?>>());
       expect((v! as List).every((x) => x is int), isTrue);
     }
+  });
+
+  test("하루 켜기 — weekly.json의 'day' 키 이름·날짜 형식(yyyy-MM-dd)이 Dart 쓰는 쪽과 Kotlin 읽는 쪽에서 같다", () {
+    final tmp = Directory.systemTemp.createTempSync('chaerok_alarm_contract');
+    addTearDown(() => tmp.deleteSync(recursive: true));
+    final f = File('${tmp.path}/weekly.json');
+    final d = DateTime(2026, 3, 5); // 월·일이 한 자리 — 0 채우기를 본다
+    writeWeekly(f, weeklyTimes(enabled: true, alarms: const []), day: dayKey(d));
+    final written = jsonDecode(f.readAsStringSync()) as Map<String, Object?>;
+
+    final ktKeys = [for (final m in RegExp(r'optString\("(\w+)"').allMatches(receiver)) m.group(1)!];
+    expect(ktKeys, [weeklyDayKey], reason: 'Kotlin이 읽는 키');
+    expect(written[weeklyDayKey], isA<String>());
+
+    final patterns = [for (final m in RegExp(r'SimpleDateFormat\("([^"]+)", Locale\.US\)').allMatches(receiver)) m.group(1)!];
+    expect(patterns, ['yyyy-MM-dd']);
+    // Kotlin 형식 문자열을 같은 날짜에 적용한 결과 = Dart가 쓴 값
+    final kt = patterns.single
+        .replaceAll('yyyy', d.year.toString().padLeft(4, '0'))
+        .replaceAll('MM', d.month.toString().padLeft(2, '0'))
+        .replaceAll('dd', d.day.toString().padLeft(2, '0'));
+    expect(written[weeklyDayKey], kt);
+    // 꺼짐이면 day를 쓰지 않는다 — Kotlin은 키가 없으면 요일 목록대로(그 목록이 빈다)
+    writeWeekly(f, weeklyTimes(enabled: false, alarms: const []));
+    expect((jsonDecode(f.readAsStringSync()) as Map).containsKey(weeklyDayKey), isFalse);
+    expect(receiver, contains('optString("day", "")'));
   });
 
   test('채널 — Dart가 부르는 알림 메서드 = MainActivity가 받는 것, scheduleAlarm은 수신기의 다시 걸기로 간다', () {

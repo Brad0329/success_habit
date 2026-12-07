@@ -17,11 +17,15 @@ import android.os.Looper
 import android.util.Log
 import org.json.JSONObject
 import java.io.File
+import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Locale
 
 /**
  * F-114 알람 수신기. 앱(Dart `alarm_schedule.dart`)이 `files/alarm/weekly.json`(요일 "1"(월)~"7"(일) → 그날 0시부터의 분)에
  * **울릴 시각을 계산해 두면** 여기서는 지금 뒤의 첫 시각 하나를 고를 뿐이다 — 묶음 규칙을 다시 구현하지 않는다(늘 한 개만 걸려 있다).
+ * 하루 켜기(2026-12-07): weekly.json에 "day"(켠 날, `yyyy-MM-dd` 현지)가 있으면 그날의 시각만 고른다 — 그날이 지나면 고를 것이 없어
+ * 걸린 알람을 지운다(앱을 열지 않아도 다음 날 안 울림). "day"가 없으면 요일 목록대로(옛 산출물 — 지금 앱은 꺼짐일 때 빈 목록만 쓴다).
  * 받는 것: 알람 신호([ACTION_RING])·재부팅·앱 업데이트·시각/시간대 변경(exported=false — 시스템과 이 앱만 보낸다). 모두 '다시 걸기'만 한다.
  * 울릴 때: 정한 시각보다 [LATE_MS] 넘게 늦었으면 울리지 않는다. 아니면 상태바 알림(5초 뒤 사라짐, 채널 자체는 소리·진동 없음) +
  * 링어 모드가 보통이면 기본 알림음을 직접 틀고 5초에 끊는다. 무음·진동 모드면 글만(진동 없음 — VIBRATE 권한을 늘리지 않는다, 2026-12-07).
@@ -176,14 +180,17 @@ class AlarmReceiver : BroadcastReceiver() {
             }
         }
 
-        /** [from] 뒤(같은 시각 제외) 첫 울릴 시각 — 오늘부터 7일 뒤 같은 요일까지 본다. */
+        /** [from] 뒤(같은 시각 제외) 첫 울릴 시각 — 오늘부터 7일 뒤 같은 요일까지 본다. "day"가 있으면 그날만. */
         private fun next(weekly: JSONObject?, from: Long): Long? {
             if (weekly == null) return null
+            val only = weekly.optString("day", "").ifEmpty { null }
+            val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
             for (d in 0..7) {
                 val day = Calendar.getInstance().apply {
                     timeInMillis = from
                     add(Calendar.DAY_OF_MONTH, d)
                 }
+                if (only != null && fmt.format(day.time) != only) continue
                 val minutes = weekly.optJSONArray(DAY_KEYS.getValue(day.get(Calendar.DAY_OF_WEEK))) ?: continue
                 for (i in 0 until minutes.length()) {
                     val m = minutes.optInt(i, -1)

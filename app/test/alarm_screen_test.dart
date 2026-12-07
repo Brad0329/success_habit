@@ -52,6 +52,46 @@ void main() {
     expect(t.widget<Text>(find.byKey(const ValueKey('alarm-tile-state'))).data, '켜짐 · 1개');
   });
 
+  testWidgets('설정 줄 — 오늘 켠 뒤 시계를 다음 날로 넘기면 다시 그릴 때 꺼짐', (t) async {
+    var clock = DateTime(2026, 12, 7, 23, 50);
+    final s = alarmStoreAt(tmp.path, device, now: () => clock);
+    Widget tile() => MaterialApp(home: Scaffold(body: ListView(children: [AlarmSettingsSection(store: s)])));
+    await t.runAsync(() async {
+      await s.add(monWed);
+      await s.setEnabled(true);
+    });
+    await t.pumpWidget(tile());
+    expect(t.widget<Text>(find.byKey(const ValueKey('alarm-tile-state'))).data, '켜짐 · 1개');
+    clock = DateTime(2026, 12, 8, 0, 0);
+    await t.pumpWidget(const SizedBox());
+    await t.pumpWidget(tile());
+    expect(t.widget<Text>(find.byKey(const ValueKey('alarm-tile-state'))).data, '꺼짐');
+  });
+
+  testWidgets("'오늘 알림' 스위치를 켜면 day=오늘 / 오늘이 고른 요일이 아니면 SnackBar, 묶음 0개면 안 띄움", (t) async {
+    var clock = DateTime(2026, 12, 8, 9); // 화요일 — monWed에 없음
+    final s = alarmStoreAt(tmp.path, device, now: () => clock);
+    await show(t, s);
+    expect(find.text('오늘 알림'), findsOneWidget);
+    expect(find.text('자정에 저절로 꺼집니다'), findsOneWidget);
+    await tap(t, 'alarm-enabled');
+    expect(find.text(alarmNotTodayText), findsNothing, reason: '묶음 0개 — 이 화면에서 정하면 된다');
+    await tap(t, 'alarm-enabled');
+    await t.runAsync(() => s.add(monWed));
+    await t.pump();
+    await tap(t, 'alarm-enabled');
+    expect(readJson(alarmsFile(tmp.path)), containsPair('day', '2026-12-08'));
+    expect(find.text(alarmNotTodayText), findsOneWidget);
+
+    ScaffoldMessenger.of(t.element(find.byType(ListView))).clearSnackBars();
+    await t.pumpAndSettle();
+    await tap(t, 'alarm-enabled'); // 끄기
+    clock = DateTime(2026, 12, 9, 9); // 수요일
+    await tap(t, 'alarm-enabled');
+    expect(readJson(alarmsFile(tmp.path)), containsPair('day', '2026-12-09'));
+    expect(find.text(alarmNotTodayText), findsNothing);
+  });
+
   testWidgets('묶음 0개면 안내 / [+ 알림 추가] → 새 묶음 기본값(월~금 09:00~18:00 30분)으로 저장 → 줄 글', (t) async {
     await show(t);
     expect(find.textContaining('알림 묶음이 없습니다'), findsOneWidget);

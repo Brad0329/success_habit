@@ -1,6 +1,7 @@
 /// F-114 알림 묶음과 '한 주의 울릴 시각' 계산 — **계산은 여기 하나**다(Dart). 결과를 산출물 `alarm/weekly.json`
 /// (`{"1": [540, 570], …, "7": []}` — 요일 월=1~일=7 → 그날 0시부터의 분, 오름차순, SCHEMA 변경 이력 2026-12-07)에 쓰면
 /// 알람 수신기(Kotlin `AlarmReceiver`)는 그 목록에서 지금 뒤의 첫 시각을 고르기만 한다. 위치·키는 `alarm_contract_test`가 대조.
+/// 켜져 있을 때만 [weeklyDayKey] = 켠 날(`yyyy-MM-dd`, 폰 현지 — 하루 켜기, SCHEMA 2026-12-07)이 붙고, 수신기는 그날의 시각만 고른다.
 library;
 
 import 'dart:convert';
@@ -51,8 +52,12 @@ Map<String, List<int>> weeklyTimes({required bool enabled, required List<Alarm> 
   return {for (final e in out.entries) e.key: e.value.toList()..sort()};
 }
 
-/// 산출물 `alarm/weekly.json`을 바꿔치기로 쓴다(폴더가 없으면 만든다). 실패는 부르는 쪽이 로그한다.
-void writeWeekly(File file, Map<String, List<int>> weekly) {
+/// weekly.json의 '켠 날' 키 — Kotlin 수신기가 같은 이름으로 읽는다(`alarm_contract_test`).
+const weeklyDayKey = 'day';
+
+/// 산출물 `alarm/weekly.json`을 바꿔치기로 쓴다(폴더가 없으면 만든다). [day]가 있으면(켜짐) [weeklyDayKey]로 함께 쓴다.
+/// 실패는 부르는 쪽이 로그한다.
+void writeWeekly(File file, Map<String, List<int>> weekly, {String? day}) {
   file.parent.createSync(recursive: true);
-  writeAtomicSync(file, jsonEncode(weekly));
+  writeAtomicSync(file, jsonEncode({...weekly, if (day != null) weeklyDayKey: day}));
 }

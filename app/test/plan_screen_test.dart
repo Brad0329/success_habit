@@ -5,6 +5,7 @@
 import 'dart:io';
 
 import 'package:chaerok/alarm_schedule.dart';
+import 'package:chaerok/alarm_screen.dart';
 import 'package:chaerok/log.dart';
 import 'package:chaerok/plan_screen.dart';
 import 'package:chaerok/plans.dart';
@@ -481,6 +482,36 @@ void main() {
       expect(readJson(alarmsFile(tmp.path))['enabled'], isTrue);
       expect(find.text('알림 세팅'), findsOneWidget);
       expect(find.byKey(const ValueKey('alarm-add')), findsOneWidget);
+    });
+
+    testWidgets('알림켜기 → 파일 enabled:true·day=오늘(주입한 시계), 알림끄기 / 시계를 다음 날로 넘기면 알림켜기 / 고른 요일이 아니면 SnackBar',
+        (t) async {
+      var clock = DateTime(2026, 11, 13, 21, 4); // 금요일
+      final alarms = alarmStoreAt(tmp.path, device, now: () => clock);
+      await alarms.add(const Alarm(days: [5], start: 540, end: 600, every: 30));
+      t.view.physicalSize = const Size(800, 2400);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      await t.pumpWidget(MaterialApp(home: PlanScreen(store: _Store(tmp), alarms: alarms, now: () => clock)));
+      await t.pump();
+      await t.tap(toggle);
+      await t.pumpAndSettle();
+      expect(readJson(alarmsFile(tmp.path)), containsPair('enabled', true));
+      expect(readJson(alarmsFile(tmp.path)), containsPair('day', '2026-11-13'));
+      expect(label(t), '알림끄기');
+      expect(find.text(alarmNotTodayText), findsNothing, reason: '금요일 묶음이라 오늘 울린다');
+
+      clock = DateTime(2026, 11, 14, 0, 1); // 자정을 넘김(토요일)
+      await t.tap(day(14)); // 다시 그림 — 새 오늘
+      await t.pumpAndSettle();
+      expect(label(t), '알림켜기');
+      expect(alarms.enabled, isFalse);
+
+      await t.tap(toggle);
+      await t.pumpAndSettle();
+      expect(readJson(alarmsFile(tmp.path)), containsPair('day', '2026-11-14'));
+      expect(label(t), '알림끄기');
+      expect(find.text(alarmNotTodayText), findsOneWidget, reason: '토요일은 고른 요일이 아니다');
     });
 
     testWidgets('오늘이 아닌 날엔 단추 없음', (t) async {

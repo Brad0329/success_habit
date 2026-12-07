@@ -22,10 +22,10 @@ class FakeAlarmDevice {
       );
 }
 
-/// [root] 앱 폴더의 알림 저장소(실제 파일).
-AlarmStore alarmStoreAt(String root, FakeAlarmDevice device) {
+/// [root] 앱 폴더의 알림 저장소(실제 파일). [now]를 안 주면 실제 시계.
+AlarmStore alarmStoreAt(String root, FakeAlarmDevice device, {DateTime Function()? now}) {
   final paths = AppPaths(root);
-  return AlarmStore(paths.alarms, paths.alarmWeekly, platform: device.platform);
+  return AlarmStore(paths.alarms, paths.alarmWeekly, platform: device.platform, now: now ?? DateTime.now);
 }
 
 File alarmsFile(String root) => AppPaths(root).alarms;

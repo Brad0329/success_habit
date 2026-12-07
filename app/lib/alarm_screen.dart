@@ -1,5 +1,5 @@
 /// F-114 알림 세팅 화면(목업 2026-12-07 "이대로") — 설정의 '알림' 묶음 줄([AlarmSettingsSection]) →
-/// '알림 세팅' 화면([AlarmScreen]: 맨 위 '알림 사용' 전체 스위치 · 묶음 줄 `월 화 수 목 금` / `09:00 ~ 18:00 · 30분마다` + 스위치 ·
+/// '알림 세팅' 화면([AlarmScreen]: 맨 위 '오늘 알림' 전체 스위치(그날만 — 자정에 꺼짐) · 묶음 줄 `월 화 수 목 금` / `09:00 ~ 18:00 · 30분마다` + 스위치 ·
 /// 줄을 누르면 편집 창 · 맨 아래 [+ 알림 추가]). 계획 화면 오늘 보기의 `알림켜기`/`알림끄기`는 [toggleAlarmsFromToday].
 /// 알림 표시 권한(안드로이드 13+)은 전체 스위치·`알림켜기`·묶음 스위치를 켤 때 묻는다.
 library;
@@ -10,6 +10,9 @@ import 'alarm_schedule.dart';
 import 'alarm_settings.dart';
 import 'log.dart';
 import 'weekday.dart';
+
+/// 켰는데 오늘 요일이 켜진 묶음 어느 것에도 없을 때.
+const alarmNotTodayText = '오늘은 고른 요일이 아니라 울리지 않습니다';
 
 /// 묶음 줄의 요일 글 — 월~일 순서.
 String alarmDaysText(Alarm a) => [for (final d in a.days.toList()..sort()) weekdayNameKo(d)].join(' ');
@@ -33,7 +36,8 @@ void _snack(BuildContext context, String text, {SnackBarAction? action}) => Scaf
   ..clearSnackBars()
   ..showSnackBar(SnackBar(content: Text(text), action: action));
 
-/// 오늘 화면 `알림켜기`/`알림끄기` — 전체 스위치를 바꾼다. 켰는데 켜진 묶음이 0개면 '알림 세팅' 화면으로(울릴 시각을 정하게).
+/// 오늘 화면 `알림켜기`/`알림끄기` — 전체 스위치를 바꾼다. 켰는데 켜진 묶음이 0개면 '알림 세팅' 화면으로(울릴 시각을 정하게),
+/// 오늘 요일이 켜진 묶음에 없으면 [alarmNotTodayText](오늘은 어차피 안 울리니 권한 안내보다 먼저).
 Future<void> toggleAlarmsFromToday(BuildContext context, AlarmStore store) async {
   final turnOn = !store.enabled;
   final refused = await store.setEnabled(turnOn);
@@ -47,6 +51,8 @@ Future<void> toggleAlarmsFromToday(BuildContext context, AlarmStore store) async
   if (!context.mounted) return;
   if (store.onCount == 0) {
     await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => AlarmScreen(store: store)));
+  } else if (!store.ringsToday) {
+    _snack(context, alarmNotTodayText);
   } else if (!granted) {
     _snack(context, '알림 권한이 꺼져 있어 울리지 않습니다',
         action: SnackBarAction(label: '설정 열기', onPressed: () => _openSettings(store)));
@@ -140,10 +146,12 @@ class _AlarmScreenState extends State<AlarmScreen> with WidgetsBindingObserver {
   }
 
   /// 저장 결과를 한 줄로(됐으면 지운다). [askPermission]이면 켠 뒤 권한을 묻는다.
-  Future<void> _run(Future<String?> Function() save, {bool askPermission = false}) async {
+  /// [checkToday]면(오늘 켜기) 저장 뒤 오늘 요일이 켜진 묶음에 없을 때 [alarmNotTodayText] — 묶음 0개면 이 화면에서 정하면 되니 안 띄운다.
+  Future<void> _run(Future<String?> Function() save, {bool askPermission = false, bool checkToday = false}) async {
     final refused = await save();
     if (!mounted) return;
     setState(() => _note = refused);
+    if (refused == null && checkToday && s.onCount > 0 && !s.ringsToday) _snack(context, alarmNotTodayText);
     if (refused == null && askPermission) {
       final ok = await _askPermission(s);
       if (mounted) setState(() => _granted = ok);
@@ -190,9 +198,10 @@ class _AlarmScreenState extends State<AlarmScreen> with WidgetsBindingObserver {
           SwitchListTile(
             key: const ValueKey('alarm-enabled'),
             contentPadding: EdgeInsets.zero,
-            title: const Text('알림 사용'),
+            title: const Text('오늘 알림'),
+            subtitle: Text('자정에 저절로 꺼집니다', style: dim),
             value: s.enabled,
-            onChanged: (v) => _run(() => s.setEnabled(v), askPermission: v),
+            onChanged: (v) => _run(() => s.setEnabled(v), askPermission: v, checkToday: v),
           ),
           const Divider(),
           if (s.alarms.isEmpty)
