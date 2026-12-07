@@ -26,7 +26,7 @@ void main() {
 
   test('옛 폴더 → 전체 꺼짐·묶음 0개·weekly 빈 목록·plans 파일 쓰기 0 (시작·켜기·추가·끄기 모두)', () async {
     final paths = AppPaths(tmp.path);
-    writeOldPlans(paths.plans.parent is Directory ? File('${tmp.path}/plans/plans.json') : File('${tmp.path}/plans/plans.json'),
+    writeOldPlans(File('${tmp.path}/plans/plans.json'),
         from: '2026-11-01', weekday: ['운동', '회사'], dont: ['야식'], weekendOnly: ['청소']);
     File('${tmp.path}/plans/reviews.json').writeAsStringSync(jsonEncode({
       'reviews': {'2026-11-02': '잘함'}
