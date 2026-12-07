@@ -1,6 +1,12 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- 권한은 INTERNET 하나 — F-111~113 AI 코멘트가 사용자 Gemini 키로 Gemini를 부를 때만 쓴다(2026-12-06 사용자 결정). 알림·마이크는 쓰지 않는다. -->
+    <!-- INTERNET — F-111~113 AI 코멘트가 사용자 Gemini 키로 Gemini를 부를 때만 쓴다(2026-12-06 사용자 결정). -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- F-114 알림 세팅(2026-12-07 사용자 결정) — 알림 표시(13+, 켤 때 묻는다)·정확한 시각 알람(13+는 USE_EXACT_ALARM 설치 때 허용,
+         12는 SCHEDULE_EXACT_ALARM)·재부팅 뒤 다시 걸기. 진동(VIBRATE)·마이크는 쓰지 않는다. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM"/>
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32"/>
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <application
         android:label="성공습관"
         android:allowBackup="false"
@@ -39,6 +45,18 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/plan_widget_info" />
+        </receiver>
+        <!-- F-114 알람 수신기. exported=false — 알람 신호는 이 앱이, 재부팅·앱 업데이트·시각/시간대 변경은 시스템이 보낸다.
+             받으면 alarm/weekly.json을 읽어 다음 한 개를 다시 걸기(+ 알람 신호면 울리기)만 한다. -->
+        <receiver
+            android:name=".AlarmReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
         </receiver>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->

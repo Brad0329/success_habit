@@ -5,6 +5,7 @@
 /// F-024: 체크 목록 맨 아래 '하루 평가하기' 칸(자동 저장) + 평가를 쓴 날을 누르면 그 칸이 커진 말풍선(목업 '가', 2026-11-13).
 /// F-042: 오늘 목록에 '🔥 N일'(연속)·직전 놓침 강조(옅은 빨강 줄 + 문구), 두 번 연속 놓친 날은 달력 칸 오른쪽 위 빨간 점(목업 2026-11-26 "이대로").
 /// F-112: '하루 평가하기' 칸 아래 하루 AI 코멘트(`ai_comment_view.dart`).
+/// F-114: 오늘 보기의 '당일 계획 추가' 줄 오른쪽 `알림켜기`/`알림끄기`(`alarm_screen.dart`).
 library;
 
 import 'dart:async';
@@ -13,6 +14,8 @@ import 'package:flutter/material.dart';
 
 import 'ai_comment_view.dart';
 import 'ai_comments.dart';
+import 'alarm_screen.dart';
+import 'alarm_settings.dart';
 import 'app_menu.dart';
 import 'log.dart';
 import 'plan_dialogs.dart';
@@ -30,6 +33,7 @@ class PlanScreen extends StatefulWidget {
     this.openUrl = platform.openExternalUrl,
     this.takeFocusToday = platform.takeFocusToday,
     this.ai,
+    this.alarms,
   });
   final PlanStore store;
   final DateTime Function() now;
@@ -42,6 +46,9 @@ class PlanScreen extends StatefulWidget {
 
   /// F-112·F-113 AI 코멘트 — null이면 AI 버튼이 없다(앱은 main이 늘 넣는다, 다른 기능 테스트는 비운다).
   final AiKit? ai;
+
+  /// F-114 알림 세팅 — null이면 `알림켜기` 단추가 없다(앱은 main이 늘 넣는다).
+  final AlarmStore? alarms;
 
   @override
   State<PlanScreen> createState() => _PlanScreenState();
@@ -602,16 +609,25 @@ class _PlanScreenState extends State<PlanScreen> with WidgetsBindingObserver {
           ),
       ]),
       if (_sel == _today && !s.broken)
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton.icon(
+        Row(children: [
+          TextButton.icon(
             key: const ValueKey('oneday-add'),
             style: TextButton.styleFrom(padding: EdgeInsets.zero),
             onPressed: _addOneDay,
             icon: const Icon(Icons.add, size: 18),
             label: const Text('당일 계획 추가'),
           ),
-        ),
+          const Spacer(),
+          if (widget.alarms != null)
+            ListenableBuilder(
+              listenable: widget.alarms!,
+              builder: (context, _) => TextButton(
+                key: const ValueKey('alarm-toggle'),
+                onPressed: () => toggleAlarmsFromToday(context, widget.alarms!),
+                child: Text(widget.alarms!.enabled ? '알림끄기' : '알림켜기'),
+              ),
+            ),
+        ]),
       const SizedBox(height: 4),
       if (items == null || items.isEmpty)
         Padding(

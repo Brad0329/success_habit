@@ -7,7 +7,7 @@ version: 1.4.0+6
 environment:
   sdk: ^3.9.2
 
-# 이름 `chaerok`은 갈라지기 전 그대로 둔다(import 경로). 플러그인 의존성이 없다 — 알림·녹음·웹뷰를 쓰지 않는다
+# 이름 `chaerok`은 갈라지기 전 그대로 둔다(import 경로). 플러그인 의존성이 없다 — 녹음·웹뷰를 쓰지 않고, F-114 알림은 플러그인 없이 Kotlin(AlarmReceiver)으로
 # (수집·AI 분류 쪽 의존성은 M채록 저장소로 갔다, 2026-11-21). 네트워크는 F-111~113 AI 코멘트가 사용자 Gemini 키로
 # Gemini를 부를 때만 쓴다 — `http`는 그 호출(lib/gemini.dart 한 곳)용(2026-12-06 사용자 결정).
 dependencies:

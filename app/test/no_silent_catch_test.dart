@@ -3,7 +3,7 @@
 // 왜: 빈 catch는 flutter_lints(empty_catches)가 잡지만, 기존판에서 실제로 난 것은 빈 catch가 아니었다 —
 // ① catch 안에서 부른 알림이 다시 던져 작업이 알림·로그 없이 FAILED로 끝남 ② 로그 없이 넘어가는 폴백.
 // 규칙: catch 블록은 로그(logWarn·logError·logInfo)·다시 던지기·이유 주석(//) 중 하나를 담는다.
-//       (알림 호출 규칙은 알림이 있는 M채록 쪽에만 남았다 — 이 앱은 알림을 쓰지 않는다.)
+//       (알림 호출 규칙은 M채록 쪽에만 남았다 — 이 앱의 알림(F-114)은 Dart가 아니라 Kotlin 알람 수신기가 띄운다.)
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';

@@ -4,10 +4,14 @@
 // (plans_test '이름 바꾸기 창' 주석). 실제 파일 저장은 plans_test '하루 평가'가 건다.
 import 'dart:io';
 
+import 'package:chaerok/alarm_schedule.dart';
+import 'package:chaerok/log.dart';
 import 'package:chaerok/plan_screen.dart';
 import 'package:chaerok/plans.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'alarm_fakes.dart';
 
 DateTime d(int day) => DateTime(2026, 11, day);
 
@@ -431,6 +435,60 @@ void main() {
       signal = true;
       await resume(t);
       expect(find.text('쓰는 중'), findsOneWidget);
+    });
+  });
+
+  group('F-114 오늘 화면 알림켜기', () {
+    late FakeAlarmDevice device;
+    setUp(() {
+      initLog(tmp);
+      device = FakeAlarmDevice();
+    });
+
+    Future<void> open(WidgetTester t) async {
+      t.view.physicalSize = const Size(800, 2400);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      await t.pumpWidget(MaterialApp(
+          home: PlanScreen(
+              store: _Store(tmp), alarms: alarmStoreAt(tmp.path, device), now: () => DateTime(2026, 11, 13, 21, 4))));
+      await t.pump();
+    }
+
+    final toggle = find.byKey(const ValueKey('alarm-toggle'));
+    String label(WidgetTester t) => ((t.widget<TextButton>(toggle)).child! as Text).data!;
+
+    testWidgets('켜진 묶음이 있으면 알림켜기 → enabled:true·알림끄기 / 다시 누르면 enabled:false·알림켜기', (t) async {
+      await alarmStoreAt(tmp.path, device).add(const Alarm(days: [1], start: 540, end: 600, every: 30));
+      await open(t);
+      expect(label(t), '알림켜기');
+      await t.tap(toggle);
+      await t.pumpAndSettle();
+      expect(readJson(alarmsFile(tmp.path))['enabled'], isTrue);
+      expect(label(t), '알림끄기');
+      expect(device.asks, 1, reason: '켤 때 권한을 묻는다');
+      expect(find.text('알림 세팅'), findsNothing, reason: '켜진 묶음이 있으면 화면을 옮기지 않는다');
+      await t.tap(toggle);
+      await t.pumpAndSettle();
+      expect(readJson(alarmsFile(tmp.path))['enabled'], isFalse);
+      expect(label(t), '알림켜기');
+    });
+
+    testWidgets("켜진 묶음이 0개면 켜고 '알림 세팅' 화면으로", (t) async {
+      await open(t);
+      await t.tap(toggle);
+      await t.pumpAndSettle();
+      expect(readJson(alarmsFile(tmp.path))['enabled'], isTrue);
+      expect(find.text('알림 세팅'), findsOneWidget);
+      expect(find.byKey(const ValueKey('alarm-add')), findsOneWidget);
+    });
+
+    testWidgets('오늘이 아닌 날엔 단추 없음', (t) async {
+      await open(t);
+      expect(toggle, findsOneWidget);
+      await t.tap(day(12));
+      await t.pump();
+      expect(toggle, findsNothing);
     });
   });
 }

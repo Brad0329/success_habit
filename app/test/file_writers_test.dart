@@ -1,8 +1,9 @@
 // 앱이 파일을 쓰는 곳 등록부 — 새 쓰기 지점이 생기면 여기서 실패한다(기존판 debt-audit 2026-11-04 R1).
 //
 // 왜: 기존판에서 '두 쓰기 주체가 같은 상태 파일을 고침'이 3번 났고 문서로는 안 막혔다. 이 앱은 쓰는 주체가 메인 화면 엔진
-// 하나다(공유 엔진·백그라운드 작업은 M채록으로 갈라졌다, 2026-11-21). 홈 화면 위젯(`PlanWidget.kt`, F-102 2026-11-26)은
-// 실행 주체지만 `widget/today.json`을 읽기만 한다(쓰는 주체 아님). 쓰는 주체가 늘면 쓰기 지점마다 "누가 쓰나"를 정해 적고,
+// 하나다(공유 엔진·백그라운드 작업은 M채록으로 갈라졌다, 2026-11-21). 홈 화면 위젯(`PlanWidget.kt`, F-102 2026-11-26)과
+// F-114 알람 수신기(`AlarmReceiver.kt`, 2026-12-07)는 실행 주체지만 각각 `widget/today.json`·`alarm/weekly.json`을 읽기만 한다
+// (쓰는 주체 아님 — Kotlin은 이 검사가 훑지 않는다). 쓰는 주체가 늘면 쓰기 지점마다 "누가 쓰나"를 정해 적고,
 // 둘 이상이 쓰면 그 경합을 재현하는 테스트 이름을 적는다.
 //
 // 새 쓰기를 넣었으면: 그 파일을 누가 쓰는지 정해 아래에 적는다.
@@ -20,6 +21,8 @@ const _helper = 'atomic_file.dart';
 const registry = <String, (int, String, String)>{
   'ai_comments.dart': (1, 'ui', 'F-112 하루 AI 코멘트(plans/ai_comments.json) — 계획 화면만'),
   'ai_settings.dart': (1, 'ui', 'F-111 AI 설정 값(settings/*.txt) — 설정 화면만'),
+  'alarm_schedule.dart': (1, 'ui', 'F-114 산출물 alarm/weekly.json — 앱만 쓰고 알람 수신기(Kotlin)는 읽기만 한다'),
+  'alarm_settings.dart': (1, 'ui', 'F-114 알림 세팅(settings/alarms.json) — 설정의 알림 세팅 화면·오늘 화면 알림켜기만'),
   'log.dart': (1, 'ui', '덧붙이기(append)만 — 줄이 섞일 뿐 내용을 덮지 않는다'),
   'plans.dart': (1, 'ui', 'F-016 계획 화면·설정 편집 화면만'),
   'widget_summary.dart': (1, 'ui', 'F-102 위젯 요약 — 앱만 쓰고 위젯(Kotlin)은 읽기만 한다'),

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import 'ai_comments.dart';
 import 'ai_settings.dart';
+import 'alarm_settings.dart';
 import 'app_menu.dart';
 import 'app_paths.dart';
 import 'gemini.dart';
@@ -46,17 +47,23 @@ Future<void> main() async {
   await widgetSync.sync();
   // F-111~113 AI 코멘트 — 설정 값(settings/)·하루 코멘트(plans/ai_comments.json)는 계획과 따로 파일.
   final ai = AiKit(settings: AiSettings(paths.settings), comments: AiCommentStore(paths.aiComments), gemini: Gemini());
-  runApp(ChaerokApp(plans: plans, ai: ai));
+  // F-114 알림 — 설정(settings/alarms.json)에서 한 주의 울릴 시각(alarm/weekly.json)을 다시 쓰고 알람 수신기에 다시 걸게 한다.
+  final alarms = AlarmStore(paths.alarms, paths.alarmWeekly);
+  await alarms.sync();
+  runApp(ChaerokApp(plans: plans, ai: ai, alarms: alarms));
 }
 
 class ChaerokApp extends StatelessWidget {
-  const ChaerokApp({super.key, required this.plans, this.ai});
+  const ChaerokApp({super.key, required this.plans, this.ai, this.alarms});
 
   /// F-016 계획 — 첫 화면이자 설정 화면의 내용.
   final PlanStore plans;
 
   /// F-111~113 AI 코멘트(main이 늘 넣는다 — null이면 AI 버튼·설정 묶음이 없다).
   final AiKit? ai;
+
+  /// F-114 알림 세팅(main이 늘 넣는다 — null이면 '알림' 묶음·오늘 화면 단추가 없다).
+  final AlarmStore? alarms;
 
   @override
   Widget build(BuildContext context) {
@@ -68,11 +75,11 @@ class ChaerokApp extends StatelessWidget {
       builder: (ctx, child) => AppNav(
         // 맨 밑 화면이 계획이라 메뉴의 '계획'은 위를 걷어내고 내려간다(같은 화면을 둘 만들지 않는다).
         openPlan: (c) => Navigator.of(c).popUntil((r) => r.isFirst),
-        openSettings: (c) => _push(c, SettingsScreen(plans: plans, ai: ai?.settings)),
+        openSettings: (c) => _push(c, SettingsScreen(plans: plans, ai: ai?.settings, alarms: alarms)),
         openHelp: (c) => _push(c, const HelpScreen()),
         child: guardTextScale(ctx, child),
       ),
-      home: PlanScreen(store: plans, ai: ai),
+      home: PlanScreen(store: plans, ai: ai, alarms: alarms),
     );
   }
 

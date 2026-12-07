@@ -1,16 +1,23 @@
 package com.brad0329.chaerok.phone
 
+import android.Manifest
+import android.app.NotificationManager
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import android.util.Log
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 /**
- * 채널 "chaerok/app" — Dart가 부르는 기기 기능. 앱 files 폴더 경로·F-103 링크 열기·F-102 위젯으로 열렸는지·
- * AI 코멘트 공유(깔린 앱 찾기·그 앱으로 글 보내기)(lib/platform.dart)와 F-102 위젯 다시 그리기(lib/widget_summary.dart).
+ * 채널 "chaerok/app" — Dart가 부르는 기기 기능. 앱 files 폴더 경로·F-103 링크 열기·F-102 위젯(F-114 알림도 같은 신호)으로 열렸는지·
+ * AI 코멘트 공유(깔린 앱 찾기·그 앱으로 글 보내기)·F-114 알림(다시 걸기·알림 권한 묻기/보기·앱 알림 설정 열기)(lib/platform.dart)과
+ * F-102 위젯 다시 그리기(lib/widget_summary.dart).
  */
 class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -26,18 +33,74 @@ class MainActivity : FlutterActivity() {
                 "takeFocusToday" -> result.success(takeFocusToday())
                 "shareTargets" -> result.success(shareTargets(call.arguments as? List<*>))
                 "shareText" -> result.success(shareText(call.argument<String>("package"), call.argument<String>("text")))
+                "scheduleAlarm" -> {
+                    AlarmReceiver.schedule(this)
+                    result.success(null)
+                }
+                "requestNotificationPermission" -> requestNotificationPermission(result)
+                "notificationsEnabled" -> result.success(notificationsEnabled())
+                "openNotificationSettings" -> {
+                    openNotificationSettings()
+                    result.success(null)
+                }
                 else -> result.notImplemented()
             }
         }
     }
 
-    /** 떠 있는 앱을 위젯으로 다시 열었을 때 — 새 인텐트를 남겨 두면 앞으로 올 때 Dart가 [takeFocusToday]로 묻는다. */
+    /** 떠 있는 앱을 위젯·F-114 알림으로 다시 열었을 때 — 새 인텐트를 남겨 두면 앞으로 올 때 Dart가 [takeFocusToday]로 묻는다. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
     }
 
-    /** F-102 위젯을 눌러 열렸나 — 한 번 물으면 지운다. 최근 앱에서 다시 연 것은 옛 인텐트가 그대로 오므로 아니다. */
+    /** F-114 알림 권한 묻기를 기다리는 답(한 번에 하나). */
+    private var permissionResult: MethodChannel.Result? = null
+
+    /** F-114 알림 표시 권한(안드로이드 13+)을 묻는다. 13 미만·이미 허용이면 묻지 않고 지금 상태로 답한다. */
+    private fun requestNotificationPermission(result: MethodChannel.Result) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        ) {
+            result.success(notificationsEnabled())
+            return
+        }
+        permissionResult?.let {
+            Log.w(TAG, "알림 권한 묻기가 겹침 — 앞의 것은 거부로 답한다")
+            it.success(false)
+        }
+        permissionResult = result
+        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != REQUEST_NOTIFICATIONS) return
+        val granted = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
+        Log.i(TAG, "알림 권한 답: ${if (granted) "허용" else "거부"}")
+        permissionResult?.success(granted)
+        permissionResult = null
+    }
+
+    /** 지금 이 앱의 알림이 보이는가 — 권한 거부·앱 알림 끔이면 false. */
+    private fun notificationsEnabled(): Boolean =
+        (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).areNotificationsEnabled()
+
+    /** F-114 이 앱의 알림 설정 화면(안드로이드 8+), 그 아래는 앱 정보 화면. */
+    private fun openNotificationSettings() {
+        val i = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+        } else {
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+        }
+        try {
+            startActivity(i)
+        } catch (e: ActivityNotFoundException) {
+            Log.w(TAG, "openNotificationSettings: 알림 설정 화면이 없음", e)
+        }
+    }
+
+    /** F-102 위젯·F-114 알림을 눌러 열렸나 — 한 번 물으면 지운다. 최근 앱에서 다시 연 것은 옛 인텐트가 그대로 오므로 아니다. */
     private fun takeFocusToday(): Boolean {
         val focus = intent.getBooleanExtra(EXTRA_FOCUS_TODAY, false) &&
             (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0
@@ -90,7 +153,9 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val TAG = "chaerok"
 
-        /** 위젯(PlanWidget)이 앱을 열 때 싣는 신호. */
+        private const val REQUEST_NOTIFICATIONS = 114
+
+        /** 위젯(PlanWidget)·F-114 알림(AlarmReceiver)이 앱을 열 때 싣는 신호 — 오늘 목록으로 옮긴다. */
         const val EXTRA_FOCUS_TODAY = "focus_today"
     }
 }
