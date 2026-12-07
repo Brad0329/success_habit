@@ -10,11 +10,11 @@
 
 ## 아키텍처
 - **스택**: Flutter(안드로이드). Dart ^3.9.2 / Flutter 3.35. 플러그인 의존성 없음(`cupertino_icons`, AI 호출용 `http` — 2026-12-06).
-- **저장**: 앱 전용 폴더의 `plans/plans.json`·`plans/reviews.json` 두 파일 + AI 코멘트 `plans/ai_comments.json`·설정 `settings/*.txt`(F-111·112, 데이터베이스 없음). 형식은 docs/SCHEMA.md.
+- **저장**: 앱 전용 폴더의 `plans/plans.json`·`plans/reviews.json` 두 파일 + AI 코멘트 `plans/ai_comments.json`·설정 `settings/*.txt`(F-111·112)·알림 설정 `settings/alarms.json`(F-114, 데이터베이스 없음). 형식은 docs/SCHEMA.md.
   백업·내보내기·로그인이 없다.
-- **실행 주체**: 메인 화면 엔진 + 홈 화면 위젯(F-102 `PlanWidget.kt`, 2026-11-26). 위젯은 앱이 쓴 `widget/today.json`을 읽어 그리기만 한다(계획 계산은 Dart 하나).
-  Kotlin 쪽 채널 `chaerok/app` = files 폴더 경로 · 위젯 다시 그리기 · 링크 열기 · AI 코멘트 공유(`shareTargets`·`shareText`).
-- **외부 연동**: Gemini API 하나(F-112·113 — 사용자 키, 버튼을 누를 때만, `gemini.dart` 한 곳). 매니페스트 권한은 INTERNET 하나 + `<queries>` ACTION_SEND.
+- **실행 주체**: 메인 화면 엔진 + 홈 화면 위젯(F-102 `PlanWidget.kt`, 2026-11-26) + 알람 수신기(F-114 `AlarmReceiver.kt`, 2026-12-07). 위젯은 `widget/today.json`, 수신기는 `alarm/weekly.json`(울릴 시각 — Dart가 계산)을 읽기만 한다(계산은 Dart 하나).
+  Kotlin 쪽 채널 `chaerok/app` = files 폴더 경로 · 위젯 다시 그리기 · 링크 열기 · AI 코멘트 공유(`shareTargets`·`shareText`) · 알림 다시 걸기·권한(`scheduleAlarm` 등, F-114).
+- **외부 연동**: Gemini API 하나(F-112·113 — 사용자 키, 버튼을 누를 때만, `gemini.dart` 한 곳). 매니페스트 권한은 INTERNET + 알림 표시·정확한 시각 알람·재부팅 수신(F-114) + `<queries>` ACTION_SEND.
 
 ## Phase 체크리스트
 
