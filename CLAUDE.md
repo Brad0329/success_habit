@@ -146,12 +146,12 @@ Flutter(안드로이드) 앱. 「채록 폰 전용판」(`chaerok_phone`)에서 
 ## 구조
 - **최상위는 `app/`(lib·test·assets·android) · `tests/` · `docs/` · `work_log/` · `scripts/`뿐이다 — 이 밖에 새 최상위 디렉토리/파일을 만들지 말 것**
   (필요하면 사용자 확인 후). `app/lib/`은 하위 폴더 없이 기능별 파일. 폴더별 설명은 `docs/playbooks/노하우_참조.md`.
-- **기본 구조(일반 트랙 ②)**: 디렉토리 뼈대 · `app_paths.dart`의 저장 위치 이름 · 패키지 이름 · `main.dart`의 조립(메인 화면 엔진 + 홈 화면 위젯 `PlanWidget.kt` + F-114 알람 수신기) · 위젯 계약 · 알림 계약(`alarm/weekly.json`). 실물 목록은 `노하우_참조.md`.
+- **기본 구조(일반 트랙 ②)**: 디렉토리 뼈대 · `app_paths.dart`의 저장 위치 이름 · 패키지 이름 · `main.dart`의 조립(메인 화면 엔진 + 홈 화면 위젯 `PlanWidget.kt` + F-114 알람 수신기 + F-115 타이머 수신기·해제 화면) · 위젯 계약 · 알림 계약(`alarm/weekly.json`) · 타이머 계약(채널). 실물 목록은 `노하우_참조.md`.
 - 새 기능 추가 위치: `app/lib/`에 기능별 파일, 거대 단일 파일 금지.
   파일 쓰기는 `file_writers_test`, 상한 상수는 `limits_test`, 저장 위치는 `app_paths.dart`·`app_paths_test`에 함께 올린다(안 올리면 테스트가 실패한다).
 - **같은 규칙이 두 곳 이상에 구현되면**(언어가 달라 이식이 불가피한 경우 등) 그 사실을 여기 적고,
   **두 구현을 대조하는 테스트를 반드시 만든다.** 현재: 계획 규칙은 Dart 하나. 위젯 요약의 파일 위치·JSON 키·채널 메서드 이름은
-  Dart(`widget_summary.dart`·`app_paths.dart`)와 Kotlin(`PlanWidget.kt`·`MainActivity.kt`)에 함께 있다 — `widget_contract_test`가 대조. 알림의 `alarm/weekly.json` 위치·키·채널 메서드 이름도 Dart·Kotlin 양쪽 — `alarm_contract_test`가 대조(울릴 시각 계산은 Dart 하나)
+  Dart(`widget_summary.dart`·`app_paths.dart`)와 Kotlin(`PlanWidget.kt`·`MainActivity.kt`)에 함께 있다 — `widget_contract_test`가 대조. 알림의 `alarm/weekly.json` 위치·키·채널 메서드 이름도 Dart·Kotlin 양쪽 — `alarm_contract_test`가 대조(울릴 시각 계산은 Dart 하나). 타이머 채널 메서드 이름·인자 키도 Dart·Kotlin 양쪽 — `timer_contract_test`가 대조(`timer/running.json`은 Kotlin 하나)
 
 ## 테스트 규칙
 - 본 스택 테스트 명령: `python scripts/app.py test` (인자 없이 전체. 파일 하나는 `python scripts/app.py test test/foo_test.dart` — 경로는 app/ 기준,

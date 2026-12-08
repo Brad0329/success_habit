@@ -133,10 +133,15 @@ class TimerReceiver : BroadcastReceiver() {
                 .put(FILE_END, end)
                 .put(FILE_BOOT, bootCount(context))
             val tmp = File(f.parentFile, "running.json.tmp")
-            tmp.writeText(json.toString())
-            if (!tmp.renameTo(f)) {
-                f.delete()
-                if (!tmp.renameTo(f)) Log.e(TAG, "running.json 바꿔치기 실패 — 앱을 다시 열면 도는 표시가 없다(알람은 건다)")
+            try {
+                tmp.writeText(json.toString())
+                if (!tmp.renameTo(f)) {
+                    f.delete()
+                    if (!tmp.renameTo(f)) Log.e(TAG, "running.json 바꿔치기 실패 — 앱을 다시 열면 도는 표시가 없다(알람은 건다)")
+                }
+            } catch (e: java.io.IOException) {
+                // 저장 공간 부족 등 — IOException은 채널 처리기가 잡지 않아 앱이 죽는다. 도는 표시만 잃고 알람은 그대로 건다.
+                Log.e(TAG, "running.json 쓰기 실패 — 앱을 다시 열면 도는 표시가 없다(알람은 건다)", e)
             }
             val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
             val pi = ringIntent(context, seconds)
