@@ -9,10 +9,12 @@ import 'package:chaerok/alarm_screen.dart';
 import 'package:chaerok/log.dart';
 import 'package:chaerok/plan_screen.dart';
 import 'package:chaerok/plans.dart';
+import 'package:chaerok/timer_settings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'alarm_fakes.dart';
+import 'timer_fakes.dart';
 
 DateTime d(int day) => DateTime(2026, 11, day);
 
@@ -520,6 +522,129 @@ void main() {
       await t.tap(day(12));
       await t.pump();
       expect(toggle, findsNothing);
+    });
+  });
+
+  group('F-115 타이머 버튼 줄', () {
+    late FakeTimerDevice device;
+    late DateTime clock;
+    setUp(() {
+      initLog(tmp);
+      device = FakeTimerDevice();
+      clock = DateTime(2026, 11, 13, 21, 4);
+    });
+
+    Future<void> open(WidgetTester t, {List<int> timers = const [300, 600, 30]}) async {
+      final s = timerStoreAt(tmp.path, device, now: () => clock);
+      for (final x in timers) {
+        await s.add(x);
+      }
+      t.view.physicalSize = const Size(800, 2400);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      await t.pumpWidget(MaterialApp(home: PlanScreen(store: _Store(tmp), timers: s, now: () => clock)));
+      await t.pump();
+    }
+
+    Finder btn(int i) => find.byKey(ValueKey('timer-btn-$i'));
+    String label(WidgetTester t, int i) => t.widget<Text>(find.descendant(of: btn(i), matching: find.byType(Text))).data!;
+    List<String> labels(WidgetTester t) => [for (var i = 0; btn(i).evaluate().isNotEmpty; i++) label(t, i)];
+
+    Future<void> press(WidgetTester t, int i) async {
+      await t.tap(btn(i));
+      await t.pump();
+    }
+
+    /// 주입한 시계와 화면 시계를 함께 [d]만큼 흘린다.
+    Future<void> pass(WidgetTester t, Duration d) async {
+      clock = clock.add(d);
+      await t.pump(d);
+    }
+
+    testWidgets('0개면 버튼 줄 없음', (t) async {
+      await open(t, timers: const []);
+      expect(find.byKey(const ValueKey('timer-bar')), findsNothing);
+    });
+
+    testWidgets('300·600·30초면 버튼 글 5:00·10:00·0:30 순서 / 다른 날짜로 옮겨도 같은 버튼', (t) async {
+      await open(t);
+      expect(labels(t), ['5:00', '10:00', '0:30']);
+      await t.tap(day(12));
+      await t.pump();
+      expect(labels(t), ['5:00', '10:00', '0:30']);
+      await t.tap(find.byTooltip('다음 달'));
+      await t.pump();
+      expect(labels(t), ['5:00', '10:00', '0:30']);
+    });
+
+    testWidgets('깨진 timers.json이면 버튼 줄 없음', (t) async {
+      writeTimers(tmp.path, '{"timers": [300, 6000]}');
+      await open(t, timers: const []);
+      expect(find.byKey(const ValueKey('timer-bar')), findsNothing);
+    });
+
+    testWidgets('(변이) 누르면 startTimer(번호·초) 한 번 → 1초 뒤 ■ 9:59 / 다시 누르면 cancelTimer 한 번·원래 글 / 다른 버튼이면 새 번호로 startTimer, 앞 버튼 원래 글 / 끝 시각이 지나면 원래 글',
+        (t) async {
+      await open(t);
+      await press(t, 1);
+      expect(device.starts, [(1, 600)]);
+      expect(device.asks, 1);
+      expect(label(t, 1), '■ 10:00');
+      await pass(t, const Duration(seconds: 1));
+      expect(label(t, 1), '■ 9:59');
+
+      await press(t, 1);
+      expect(device.cancels, 1);
+      expect(device.starts, hasLength(1), reason: '취소는 시작하지 않는다');
+      expect(labels(t), ['5:00', '10:00', '0:30']);
+
+      await press(t, 1);
+      await press(t, 2);
+      expect(device.starts, [(1, 600), (1, 600), (2, 30)]);
+      expect(device.cancels, 1, reason: '바꿔 시작은 Kotlin이 바꿔 건다 — cancelTimer 없음');
+      expect(labels(t), ['5:00', '10:00', '■ 0:30']);
+
+      await pass(t, const Duration(seconds: 29));
+      expect(label(t, 2), '■ 0:01');
+      await pass(t, const Duration(seconds: 1));
+      expect(labels(t), ['5:00', '10:00', '0:30'], reason: '끝 시각이 지나면 원래 글');
+      expect(device.cancels, 1, reason: '끝난 것은 취소하지 않는다(울림은 Kotlin)');
+    });
+
+    testWidgets('앱을 열 때 timerState가 (번호 1·600초·남은 5000밀리초)면 둘째 버튼 ■ 0:05 / 없음이면 모두 원래 글', (t) async {
+      device.state = {'index': 1, 'seconds': 600, 'remainingMs': 5000};
+      await open(t);
+      expect(labels(t), ['5:00', '■ 0:05', '0:30']);
+      await pass(t, const Duration(seconds: 5));
+      expect(labels(t), ['5:00', '10:00', '0:30']);
+
+      device.state = null;
+      await t.pumpWidget(const SizedBox());
+      await open(t, timers: const []);
+      expect(labels(t), ['5:00', '10:00', '0:30']);
+    });
+
+    testWidgets('앞으로 다시 올 때 timerState를 다시 받는다', (t) async {
+      await open(t);
+      expect(labels(t), ['5:00', '10:00', '0:30']);
+      device.state = {'index': 0, 'seconds': 300, 'remainingMs': 61000};
+      for (final st in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.hidden, AppLifecycleState.inactive]) {
+        t.binding.handleAppLifecycleStateChanged(st);
+      }
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await t.pump();
+      expect(label(t, 0), '■ 1:01');
+    });
+
+    testWidgets('알림 권한이 거부되면 startTimer를 부르지 않고 SnackBar 문구', (t) async {
+      device.granted = false;
+      await open(t);
+      await press(t, 0);
+      await t.pump();
+      expect(device.asks, 1);
+      expect(device.starts, isEmpty);
+      expect(find.text(timerPermissionText), findsOneWidget);
+      expect(label(t, 0), '5:00');
     });
   });
 }

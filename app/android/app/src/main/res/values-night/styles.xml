@@ -15,4 +15,6 @@
     <style name="NormalTheme" parent="@android:style/Theme.Black.NoTitleBar">
         <item name="android:windowBackground">?android:colorBackground</item>
     </style>
+    <!-- F-115 해제 화면(TimerAlarmActivity) — 다크 모드 -->
+    <style name="TimerAlarmTheme" parent="@android:style/Theme.Material.NoActionBar" />
 </resources>

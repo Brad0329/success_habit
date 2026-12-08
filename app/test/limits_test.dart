@@ -22,6 +22,8 @@ const boundaryTested = {
   'plan_stats.dart:maxTrendMonths': 'plan_stats_test F-043 — 3달이면 전부 / 4달이면 최근 3달 + 전체 4달',
   'ai_settings.dart:maxPromptChars': 'ai_settings_test F-111 — 2001자 거부 / 2000자 저장',
   'alarm_settings.dart:maxAlarms': 'alarm_settings_test F-114 — 10개면 저장·[+ 알림 추가] 꺼짐 / 11번째 거부·11개 든 파일은 깨진 파일',
+  'timer_settings.dart:maxTimers': 'timer_settings_test F-115 — 10개면 저장·[+ 타이머 추가] 꺼짐 / 11번째 거부·11개 든 파일은 깨진 파일',
+  'timer_settings.dart:maxTimerSeconds': 'timer_settings_test F-115 — 5999초 든 파일은 읽힘 / 6000초 든 파일은 깨진 파일·6000초 저장 거부',
   'gemini.dart:geminiTimeLimit': 'ai_day_comment_test F-112 — 60초 직전엔 기다림 / 60초면 연결 실패',
 };
 

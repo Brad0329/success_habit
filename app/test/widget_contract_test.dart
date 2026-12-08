@@ -54,12 +54,15 @@ void main() {
     expect(dartChannels, {'chaerok/app'});
     expect(ktChannels, dartChannels);
     // 인자가 있는 호출(F-103 openUrl)도 잡게 — 이름 뒤가 `)`든 `,`든. 목록을 받는 invokeListMethod(AI 공유 shareTargets)도.
-    final called = {for (final m in RegExp(r"invoke(?:List)?Method<\w+>\('(\w+)'[,)]").allMatches(dart)) m.group(1)!};
+    // 형 인자가 겹친 것(F-115 timerState의 Map<Object?, Object?>)도.
+    final called = {for (final m in RegExp(r"invoke(?:List)?Method<[\w<>?, ]+>\('(\w+)'[,)]").allMatches(dart)) m.group(1)!};
     final handled = {for (final m in RegExp(r'"(\w+)" ->').allMatches(kt)) m.group(1)!};
     expect(called, {
       'filesDir', 'refreshWidget', 'openUrl', 'takeFocusToday', 'shareTargets', 'shareText',
       // F-114 알림(alarm_contract_test가 따로 본다)
       'scheduleAlarm', 'requestNotificationPermission', 'notificationsEnabled', 'openNotificationSettings',
+      // F-115 타이머(timer_contract_test가 따로 본다)
+      'startTimer', 'cancelTimer', 'timerState', 'canUseFullScreenIntent', 'openFullScreenIntentSettings',
     },
         reason: '정규식이 비어 통과하지 않게');
     expect(handled, called);

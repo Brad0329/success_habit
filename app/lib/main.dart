@@ -17,6 +17,7 @@ import 'plans.dart';
 import 'platform.dart';
 import 'settings_screen.dart';
 import 'theme.dart';
+import 'timer_settings.dart';
 import 'widget_summary.dart';
 
 Future<void> main() async {
@@ -50,11 +51,13 @@ Future<void> main() async {
   // F-114 알림 — 설정(settings/alarms.json)에서 한 주의 울릴 시각(alarm/weekly.json)을 다시 쓰고 알람 수신기에 다시 걸게 한다.
   final alarms = AlarmStore(paths.alarms, paths.alarmWeekly);
   await alarms.sync();
-  runApp(ChaerokApp(plans: plans, ai: ai, alarms: alarms));
+  // F-115 타이머 — 목록은 settings/timers.json, 도는 타이머는 Kotlin TimerReceiver가 쥔다(계획 화면이 열릴 때 상태를 받는다).
+  final timers = TimerStore(paths.timers);
+  runApp(ChaerokApp(plans: plans, ai: ai, alarms: alarms, timers: timers));
 }
 
 class ChaerokApp extends StatelessWidget {
-  const ChaerokApp({super.key, required this.plans, this.ai, this.alarms});
+  const ChaerokApp({super.key, required this.plans, this.ai, this.alarms, this.timers});
 
   /// F-016 계획 — 첫 화면이자 설정 화면의 내용.
   final PlanStore plans;
@@ -64,6 +67,9 @@ class ChaerokApp extends StatelessWidget {
 
   /// F-114 알림 세팅(main이 늘 넣는다 — null이면 '알림' 묶음·오늘 화면 단추가 없다).
   final AlarmStore? alarms;
+
+  /// F-115 타이머(main이 늘 넣는다 — null이면 '타이머' 묶음·계획 화면 버튼 줄이 없다).
+  final TimerStore? timers;
 
   @override
   Widget build(BuildContext context) {
@@ -75,11 +81,11 @@ class ChaerokApp extends StatelessWidget {
       builder: (ctx, child) => AppNav(
         // 맨 밑 화면이 계획이라 메뉴의 '계획'은 위를 걷어내고 내려간다(같은 화면을 둘 만들지 않는다).
         openPlan: (c) => Navigator.of(c).popUntil((r) => r.isFirst),
-        openSettings: (c) => _push(c, SettingsScreen(plans: plans, ai: ai?.settings, alarms: alarms)),
+        openSettings: (c) => _push(c, SettingsScreen(plans: plans, ai: ai?.settings, alarms: alarms, timers: timers)),
         openHelp: (c) => _push(c, const HelpScreen()),
         child: guardTextScale(ctx, child),
       ),
-      home: PlanScreen(store: plans, ai: ai, alarms: alarms),
+      home: PlanScreen(store: plans, ai: ai, alarms: alarms, timers: timers),
     );
   }
 

@@ -25,10 +25,14 @@ void main() {
     expect(alarmsFileName, 'alarms.json');
     expect(const AppPaths('/f').alarms.path, '/f/settings/alarms.json');
     expect(const AppPaths('/f').alarmWeekly.path, '/f/alarm/weekly.json');
+    // F-115 (SCHEMA 변경 이력 2026-12-08) — timer/running.json은 산출물이지만 Kotlin 타이머 수신기가 같은 이름을 쓴다.
+    expect(timersFileName, 'timers.json');
+    expect(const AppPaths('/f').timers.path, '/f/settings/timers.json');
+    expect(const AppPaths('/f').timerRunning.path, '/f/timer/running.json');
   });
 
   test('저장 파일 이름은 app_paths.dart에서만 적는다(Phase 007 B10 — 다른 파일이 조합하면 여기 고정이 안 걸린다)', () {
-    final literal = RegExp(r"[/'](plans\.json|reviews\.json|chaerok\.log|ai_comments\.json|alarms\.json|weekly\.json|\w+\.txt)'");
+    final literal = RegExp(r"[/'](plans\.json|reviews\.json|chaerok\.log|ai_comments\.json|alarms\.json|weekly\.json|timers\.json|running\.json|\w+\.txt)'");
     final hits = <String>[];
     for (final f in Directory('lib').listSync().whereType<File>().where((f) => f.path.endsWith('.dart'))) {
       for (final (k, line) in f.readAsLinesSync().indexed) {
@@ -36,7 +40,7 @@ void main() {
         if (literal.hasMatch(line)) hits.add('${f.uri.pathSegments.last}:${k + 1}');
       }
     }
-    expect(hits.length, 10, reason: '$hits');
+    expect(hits.length, 12, reason: '$hits');
     expect(hits.every((h) => h.startsWith('app_paths.dart:')), isTrue, reason: '$hits');
   });
 }

@@ -1,6 +1,6 @@
 /// 채널 "chaerok/app"(MainActivity.kt) — 앱이 쓰는 기기 기능은 앱 files 폴더 경로·F-103 링크 열기·F-102 위젯으로 열렸는지·
-/// AI 코멘트 공유(깔린 앱 찾기·그 앱으로 글 보내기, 여기)·F-114 알림(다시 걸기·알림 권한 묻기/보기·앱 알림 설정 열기, 여기)과
-/// F-102 위젯 다시 그리기(`widget_summary.dart`)다.
+/// AI 코멘트 공유(깔린 앱 찾기·그 앱으로 글 보내기, 여기)·F-114 알림(다시 걸기·알림 권한 묻기/보기·앱 알림 설정 열기, 여기)·
+/// F-115 타이머(시작·취소·도는 상태·전체 화면 알림 허용 보기/열기, 여기)와 F-102 위젯 다시 그리기(`widget_summary.dart`)다.
 library;
 
 import 'package:flutter/services.dart';
@@ -37,3 +37,27 @@ Future<bool> notificationsEnabled() async => (await _channel.invokeMethod<bool>(
 
 /// F-114 이 앱의 알림 설정 화면을 연다.
 Future<void> openNotificationSettings() => _channel.invokeMethod<void>('openNotificationSettings');
+
+/// F-115 타이머 시작 — Kotlin `TimerReceiver`가 [seconds]초 뒤 울릴 알람을 건다(도는 것이 있으면 바꿔 건다 — 한 번에 하나).
+/// [index]는 몇 번째 버튼(0부터) — 앱을 다시 열 때 [timerState]가 돌려준다.
+Future<void> startTimer(int index, int seconds) =>
+    _channel.invokeMethod<void>('startTimer', {timerIndexKey: index, timerSecondsKey: seconds});
+
+/// F-115 도는 타이머를 취소한다(없으면 아무것도 안 한다).
+Future<void> cancelTimer() => _channel.invokeMethod<void>('cancelTimer');
+
+/// F-115 도는 타이머 — `{index, seconds, remainingMs}`(키는 아래 상수), 없으면(끝남·재부팅·취소) null.
+Future<Map<String, Object?>?> timerState() async =>
+    (await _channel.invokeMethod<Map<Object?, Object?>>('timerState'))?.cast<String, Object?>();
+
+/// F-115 채널 인자·결과 키 — Kotlin `MainActivity`·`TimerReceiver`와 같다(`timer_contract_test`).
+const timerIndexKey = 'index';
+const timerSecondsKey = 'seconds';
+const timerRemainingKey = 'remainingMs';
+
+/// F-115 전체 화면 알림(잠금 화면 위 해제 화면)을 띄울 수 있는가 — 안드로이드 14 미만은 늘 true.
+Future<bool> canUseFullScreenIntent() async =>
+    (await _channel.invokeMethod<bool>('canUseFullScreenIntent')) ?? false;
+
+/// F-115 이 앱의 전체 화면 알림 허용 화면을 연다(안드로이드 14+, 그 아래는 앱 알림 설정).
+Future<void> openFullScreenIntentSettings() => _channel.invokeMethod<void>('openFullScreenIntentSettings');

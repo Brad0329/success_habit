@@ -7,6 +7,8 @@
     <uses-permission android:name="android.permission.USE_EXACT_ALARM"/>
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32"/>
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <!-- F-115 타이머(2026-12-08 사용자 결정) — 끝나면 잠금 화면 위에 해제 화면(전체 화면 알림, 14+는 사용자가 끌 수 있다). 알람은 위 USE_EXACT_ALARM 그대로. -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT"/>
     <application
         android:label="성공습관"
         android:allowBackup="false"
@@ -58,6 +60,20 @@
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
             </intent-filter>
         </receiver>
+        <!-- F-115 타이머 수신기. exported=false — 이 앱이 건 알람(울림)과 이 앱 알림의 [해제]·밀어 지움만 받는다. -->
+        <receiver
+            android:name=".TimerReceiver"
+            android:exported="false" />
+        <!-- F-115 해제 화면(네이티브, Flutter 엔진 없음). exported=false — 이 앱의 타이머 알림만 연다. 잠금 화면 위에 뜨고 화면을 켠다. -->
+        <activity
+            android:name=".TimerAlarmActivity"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:theme="@style/TimerAlarmTheme" />
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

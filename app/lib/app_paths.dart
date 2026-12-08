@@ -22,6 +22,9 @@ const periodPromptFileName = 'ai_prompt_period.txt';
 /// [AppPaths.settings] 안의 알림 세팅 파일(사용자 설정, F-114 — SCHEMA 변경 이력 2026-12-07). 묶음 목록이라 값 하나에 파일 하나(.txt)가 아니다.
 const alarmsFileName = 'alarms.json';
 
+/// [AppPaths.settings] 안의 타이머 파일(사용자 설정, F-115 — SCHEMA 변경 이력 2026-12-08). 목록이라 값 하나에 파일 하나(.txt)가 아니다.
+const timersFileName = 'timers.json';
+
 /// files 폴더의 앱 로그(산출물 — 1MB 넘으면 `.1`로 밀어 둔다).
 const logFileName = 'chaerok.log';
 
@@ -45,6 +48,12 @@ class AppPaths {
 
   /// F-114 한 주의 울릴 시각(산출물 — [alarms]에서 다시 만든다). 알람 수신기(Kotlin `AlarmReceiver`)가 같은 이름을 읽는다.
   File get alarmWeekly => File('$root/alarm/weekly.json');
+
+  /// F-115 타이머 목록([timersFileName]) — 초, 만든 순서.
+  File get timers => File('$root/settings/$timersFileName');
+
+  /// F-115 도는 타이머(산출물 — Kotlin `TimerReceiver`만 읽고 쓴다, Dart는 채널 `timerState`로만 본다). 이름은 `timer_contract_test`가 Kotlin과 대조한다.
+  File get timerRunning => File('$root/timer/running.json');
 
   /// F-102 홈 화면 위젯 요약(산출물). 위젯(Kotlin `PlanWidget`)이 같은 이름을 읽는다.
   File get widgetSummary => File('$root/widget/today.json');

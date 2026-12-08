@@ -6,6 +6,7 @@
 /// F-042: 오늘 목록에 '🔥 N일'(연속)·직전 놓침 강조(옅은 빨강 줄 + 문구), 두 번 연속 놓친 날은 달력 칸 오른쪽 위 빨간 점(목업 2026-11-26 "이대로").
 /// F-112: '하루 평가하기' 칸 아래 하루 AI 코멘트(`ai_comment_view.dart`).
 /// F-114: 오늘 보기의 '당일 계획 추가' 줄 오른쪽 `알림켜기`/`알림끄기`(`alarm_screen.dart`).
+/// F-115: 앱바 아래·정체성 문장 위 타이머 버튼 줄(`timer_bar.dart`) — 날짜와 무관.
 library;
 
 import 'dart:async';
@@ -23,6 +24,8 @@ import 'plan_stats_screen.dart';
 import 'plan_streak.dart';
 import 'plans.dart';
 import 'platform.dart' as platform;
+import 'timer_bar.dart';
+import 'timer_settings.dart';
 import 'weekday.dart';
 
 class PlanScreen extends StatefulWidget {
@@ -34,6 +37,7 @@ class PlanScreen extends StatefulWidget {
     this.takeFocusToday = platform.takeFocusToday,
     this.ai,
     this.alarms,
+    this.timers,
   });
   final PlanStore store;
   final DateTime Function() now;
@@ -49,6 +53,9 @@ class PlanScreen extends StatefulWidget {
 
   /// F-114 알림 세팅 — null이면 `알림켜기` 단추가 없다(앱은 main이 늘 넣는다).
   final AlarmStore? alarms;
+
+  /// F-115 타이머 — null이면 버튼 줄이 없다(앱은 main이 늘 넣는다).
+  final TimerStore? timers;
 
   @override
   State<PlanScreen> createState() => _PlanScreenState();
@@ -314,6 +321,8 @@ class _PlanScreenState extends State<PlanScreen> with WidgetsBindingObserver {
       body: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        // F-115 타이머 버튼 줄 — 0개·깨진 파일이면 줄째 없음.
+        if (widget.timers != null) TimerBar(store: widget.timers!),
         if (s.broken)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),

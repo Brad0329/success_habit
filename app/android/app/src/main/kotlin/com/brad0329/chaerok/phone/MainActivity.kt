@@ -17,7 +17,7 @@ import io.flutter.plugin.common.MethodChannel
 /**
  * 채널 "chaerok/app" — Dart가 부르는 기기 기능. 앱 files 폴더 경로·F-103 링크 열기·F-102 위젯(F-114 알림도 같은 신호)으로 열렸는지·
  * AI 코멘트 공유(깔린 앱 찾기·그 앱으로 글 보내기)·F-114 알림(다시 걸기·알림 권한 묻기/보기·앱 알림 설정 열기)(lib/platform.dart)과
- * F-102 위젯 다시 그리기(lib/widget_summary.dart).
+ * F-102 위젯 다시 그리기(lib/widget_summary.dart). F-115 타이머(시작·취소·도는 상태 — [TimerReceiver], 전체 화면 알림 허용 보기/열기).
  */
 class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -41,6 +41,17 @@ class MainActivity : FlutterActivity() {
                 "notificationsEnabled" -> result.success(notificationsEnabled())
                 "openNotificationSettings" -> {
                     openNotificationSettings()
+                    result.success(null)
+                }
+                "startTimer" -> startTimer(call.argument<Int>(TimerReceiver.KEY_INDEX), call.argument<Int>(TimerReceiver.KEY_SECONDS), result)
+                "cancelTimer" -> {
+                    TimerReceiver.cancel(this)
+                    result.success(null)
+                }
+                "timerState" -> result.success(TimerReceiver.state(this))
+                "canUseFullScreenIntent" -> result.success(canUseFullScreenIntent())
+                "openFullScreenIntentSettings" -> {
+                    openFullScreenIntentSettings()
                     result.success(null)
                 }
                 else -> result.notImplemented()
@@ -98,6 +109,35 @@ class MainActivity : FlutterActivity() {
         } catch (e: ActivityNotFoundException) {
             Log.w(TAG, "openNotificationSettings: 알림 설정 화면이 없음", e)
         }
+    }
+
+    /** F-115 타이머 시작 — 번호·초가 정수가 아니면 오류로 답한다(Dart가 로그·안내). */
+    private fun startTimer(index: Int?, seconds: Int?, result: MethodChannel.Result) {
+        if (index == null || seconds == null || seconds < 1) {
+            Log.w(TAG, "startTimer: 인자가 맞지 않음(index=$index, seconds=$seconds)")
+            result.error("bad_args", "index·seconds", null)
+            return
+        }
+        TimerReceiver.start(this, index, seconds)
+        result.success(null)
+    }
+
+    /** F-115 전체 화면 알림(잠금 화면 위 해제 화면)을 띄울 수 있나 — 안드로이드 14 미만은 늘 true. */
+    private fun canUseFullScreenIntent(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE ||
+            (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).canUseFullScreenIntent()
+
+    /** F-115 이 앱의 전체 화면 알림 허용 화면(안드로이드 14+), 그 아래·없으면 앱 알림 설정. */
+    private fun openFullScreenIntentSettings() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            try {
+                startActivity(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:$packageName")))
+                return
+            } catch (e: ActivityNotFoundException) {
+                Log.w(TAG, "openFullScreenIntentSettings: 전체 화면 알림 설정 화면이 없음 — 앱 알림 설정을 연다", e)
+            }
+        }
+        openNotificationSettings()
     }
 
     /** F-102 위젯·F-114 알림을 눌러 열렸나 — 한 번 물으면 지운다. 최근 앱에서 다시 연 것은 옛 인텐트가 그대로 오므로 아니다. */
