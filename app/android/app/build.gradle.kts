@@ -34,7 +34,9 @@ android {
         applicationId = "com.brad0329.chaerok.phone"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = flutter.minSdkVersion
+        // F-116 헬스 커넥트 라이브러리(connect-client)의 minSdk가 26이다 — Flutter 기본(24)에서 올린다(2026-12-12 사용자 승인).
+        // 안드로이드 8 미만 폰에는 깔리지 않는다.
+        minSdk = 26
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
@@ -75,6 +77,14 @@ gradle.taskGraph.whenReady {
             "app/android/key.properties가 없다 — 릴리스 서명 키 설정 필요(CLAUDE.md 배포 체크리스트)"
         )
     }
+}
+
+// F-116 수면(2026-12-12 사용자 승인) — 헬스 커넥트 수면 읽기. 플러그인 없이 MainActivity가 직접 부른다.
+dependencies {
+    implementation("androidx.health.connect:connect-client:1.1.0")
+    // connect-client가 coroutines를 implementation으로만 끌고 와 앱 컴파일 경로에 없다 — MainScope·launch를 쓰려 직접 선언.
+    // 1.10.1 = Kotlin 2.1.0으로 빌드된 판(이 앱의 Kotlin 플러그인 2.1.0과 같다 — settings.gradle.kts).
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.1")
 }
 
 flutter {

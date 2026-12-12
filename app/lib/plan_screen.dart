@@ -7,6 +7,7 @@
 /// F-112: '하루 평가하기' 칸 아래 하루 AI 코멘트(`ai_comment_view.dart`).
 /// F-114: 오늘 보기의 '당일 계획 추가' 줄 오른쪽 `알림켜기`/`알림끄기`(`alarm_screen.dart`).
 /// F-115: 앱바 아래·정체성 문장 위 타이머 버튼 줄(`timer_bar.dart`) — 날짜와 무관.
+/// F-116: 달력 칸 맨 아래 수면 시간 한 줄(목표를 채우면 `🌙7:12`, 못 채우면 옅은 `5:40`) · 하루 카드 맨 위 `🌙 수면 … · 목표 … ✓/✗` 한 줄.
 library;
 
 import 'dart:async';
@@ -24,6 +25,8 @@ import 'plan_stats_screen.dart';
 import 'plan_streak.dart';
 import 'plans.dart';
 import 'platform.dart' as platform;
+import 'sleep.dart';
+import 'sleep_store.dart';
 import 'timer_bar.dart';
 import 'timer_settings.dart';
 import 'weekday.dart';
@@ -38,6 +41,7 @@ class PlanScreen extends StatefulWidget {
     this.ai,
     this.alarms,
     this.timers,
+    this.sleep,
   });
   final PlanStore store;
   final DateTime Function() now;
@@ -56,6 +60,9 @@ class PlanScreen extends StatefulWidget {
 
   /// F-115 타이머 — null이면 버튼 줄이 없다(앱은 main이 늘 넣는다).
   final TimerStore? timers;
+
+  /// F-116 수면 — null이면 달력·하루 카드에 수면 글이 없다(앱은 main이 늘 넣는다).
+  final SleepStore? sleep;
 
   @override
   State<PlanScreen> createState() => _PlanScreenState();
@@ -98,6 +105,7 @@ class _PlanScreenState extends State<PlanScreen> with WidgetsBindingObserver {
     _loadReview(_sel);
     WidgetsBinding.instance.addObserver(this);
     s.addListener(_onPlansChanged);
+    widget.sleep?.addListener(_onPlansChanged); // 헬스 커넥트에서 새로 읽었거나 목표를 바꿨을 때
     unawaited(_checkFocusToday());
   }
 
@@ -152,6 +160,7 @@ class _PlanScreenState extends State<PlanScreen> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     s.removeListener(_onPlansChanged);
+    widget.sleep?.removeListener(_onPlansChanged);
     // 화면을 나갈 때 아직 안 저장한 글을 저장한다(화면은 사라지므로 결과는 로그로만 — _saveReview가 남긴다).
     _flushReview(mounted: false);
     _review.dispose();
@@ -497,9 +506,13 @@ class _PlanScreenState extends State<PlanScreen> with WidgetsBindingObserver {
     final kinds = future ? const <PlanKind>[] : _kindsOn(d);
     final isToday = d == _today;
     final isSel = d == _sel;
+    final sleep = future ? null : widget.sleep?.minutesOn(d);
     final halves = kinds.isEmpty
-        ? [Expanded(child: _half(theme, d, null, showDay: true))]
-        : [for (var k = 0; k < kinds.length; k++) Expanded(child: _half(theme, d, kinds[k], showDay: k == 0))];
+        ? [Expanded(child: _half(theme, d, null, showDay: true, sleep: sleep))]
+        : [
+            for (var k = 0; k < kinds.length; k++)
+              Expanded(child: _half(theme, d, kinds[k], showDay: k == 0, sleep: k == kinds.length - 1 ? sleep : null)),
+          ];
     return InkWell(
       borderRadius: BorderRadius.circular(12),
       onTap: () => _select(d),
@@ -533,8 +546,8 @@ class _PlanScreenState extends State<PlanScreen> with WidgetsBindingObserver {
         decoration: BoxDecoration(color: theme.colorScheme.error, shape: BoxShape.circle),
       );
 
-  /// 칸의 한쪽 — [kind]가 null이면 계획 없는 날·미래(날짜만).
-  Widget _half(ThemeData theme, DateTime d, PlanKind? kind, {required bool showDay}) {
+  /// 칸의 한쪽 — [kind]가 null이면 계획 없는 날·미래(날짜만). F-116 [sleep](분)은 칸 맨 아래쪽(마지막 반쪽)에만 넘긴다.
+  Widget _half(ThemeData theme, DateTime d, PlanKind? kind, {required bool showDay, int? sleep}) {
     final sum = kind == null ? null : s.summary(d, kind: kind);
     final tone = sum == null ? null : _toneOf(theme, kind!, sum);
     // F-031 휴일로 지정한 평일은 날짜 숫자를 빨갛게(색 칸 위에서는 칸 글자색 그대로).
@@ -554,9 +567,19 @@ class _PlanScreenState extends State<PlanScreen> with WidgetsBindingObserver {
           if (sum != null)
             Text('${sum.$1}/${sum.$2}',
                 style: theme.textTheme.labelSmall?.copyWith(color: tone?.$2 ?? theme.colorScheme.outline)),
+          // 휴일의 빨간 날짜색은 날짜 숫자에만 — 수면 글은 칸 글자색(색 없는 칸이면 기본 글자색).
+          if (sleep != null) _sleepText(theme, d, sleep, tone?.$2 ?? theme.colorScheme.onSurface),
         ]),
       ),
     );
+  }
+
+  /// F-116 칸 맨 아래 수면 시간 — 목표를 채우면 `🌙7:12`(칸 글자색), 못 채우면 `5:40`(outline 색).
+  Widget _sleepText(ThemeData theme, DateTime d, int minutes, Color fg) {
+    final goal = widget.sleep!.goal;
+    return Text(sleepCellText(minutes, goal),
+        key: ValueKey('sleep-cell-${dayKey(d)}'),
+        style: theme.textTheme.labelSmall?.copyWith(color: minutes >= goal ? fg : theme.colorScheme.outline));
   }
 
   Widget _legend(ThemeData theme) {
@@ -606,7 +629,15 @@ class _PlanScreenState extends State<PlanScreen> with WidgetsBindingObserver {
     final held = s.heldOn(_sel);
     final title = '${dayLabelKo(_sel)}${s.isHoliday(_sel) ? ' · 휴일' : ''}'
         '${_sel == _today ? ' · 오늘' : ''}';
+    final sleep = future ? null : widget.sleep?.minutesOn(_sel);
     return [
+      // F-116 맨 위 수면 한 줄 — 기록 없는 날·미래는 줄 없음.
+      if (sleep != null)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: Text(sleepDayText(sleep, widget.sleep!.goal),
+              key: const ValueKey('sleep-day'), style: theme.textTheme.bodyMedium),
+        ),
       Row(children: [
         Expanded(child: Text(title, style: theme.textTheme.titleMedium)),
         // F-031 평일만 — 휴가·공휴일이면 휴일로 지정해 토·일을 고른 계획을 쓴다.

@@ -9,6 +9,9 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <!-- F-115 타이머(2026-12-08 사용자 결정) — 끝나면 잠금 화면 위에 해제 화면(전체 화면 알림, 14+는 사용자가 끌 수 있다). 알람은 위 USE_EXACT_ALARM 그대로. -->
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT"/>
+    <!-- F-116 수면(2026-12-12 사용자 결정) — 헬스 커넥트의 수면 기록 읽기 하나. 쓰기·다른 건강 데이터·백그라운드 읽기·
+         30일 넘은 기록(READ_HEALTH_DATA_HISTORY)은 쓰지 않는다. 앱이 앞에 있을 때만 읽는다(MainActivity readSleep). -->
+    <uses-permission android:name="android.permission.health.READ_SLEEP"/>
     <application
         android:label="성공습관"
         android:allowBackup="false"
@@ -74,6 +77,28 @@
             android:showWhenLocked="true"
             android:turnScreenOn="true"
             android:theme="@style/TimerAlarmTheme" />
+        <!-- F-116 개인정보 안내 화면(네이티브, Flutter 엔진 없음, 고정 글만). 헬스 커넥트가 권한 창의 링크로 연다 —
+             이 선언(13 이하 필터 + 아래 14+ alias)이 없으면 14+에서 권한이 부여되지 않는다(헬스 커넥트 문서).
+             exported=true — 13 이하는 헬스 커넥트 앱이 연다(다른 앱도 열 수 있지만 고정 글만 보이고 입력·인텐트 데이터를 읽지 않는다). -->
+        <activity
+            android:name=".SleepPrivacyActivity"
+            android:exported="true"
+            android:theme="@style/SleepPrivacyTheme">
+            <intent-filter>
+                <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
+            </intent-filter>
+        </activity>
+        <!-- F-116 안드로이드 14+에서 같은 안내 화면을 여는 이름. START_VIEW_PERMISSION_USAGE를 가진 쪽(시스템 권한 화면)만 연다. -->
+        <activity-alias
+            android:name=".ViewPermissionUsageActivity"
+            android:exported="true"
+            android:targetActivity=".SleepPrivacyActivity"
+            android:permission="android.permission.START_VIEW_PERMISSION_USAGE">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
+                <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
+            </intent-filter>
+        </activity-alias>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data
@@ -95,5 +120,7 @@
             <action android:name="android.intent.action.SEND"/>
             <data android:mimeType="text/plain"/>
         </intent>
+        <!-- F-116 헬스 커넥트 앱(13 이하는 따로 깔린 앱) — 없으면 11+에서 상태를 못 보고 '쓸 수 없음'으로 보인다(패키지 보기 제한). -->
+        <package android:name="com.google.android.apps.healthdata"/>
     </queries>
 </manifest>
