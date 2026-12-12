@@ -111,6 +111,15 @@
 - <Phase 00N: "A와 B 중 A — B는 …라서 기각" / 외부 제약 / 운영 주의점(재생성 불가 자산·만료되는 것)>
 
 ## 사용자 실테스트 대기
+- [F-116 수면 — 2026-12-12, 일반 트랙(새 권한·의존성 2개·minSdk 26·저장 파일 2개·개인정보 안내 Activity)] **아직 빌드·설치 안 함** — 클라우드 세션에서 구현(Android SDK 없음 → Kotlin 미컴파일). Dart 테스트·정적 분석만 통과.
+  PC에서: 최신 커밋 받기 → 설치 전 폰 파일 백업(일반 트랙) → `python scripts/app.py build apk --debug`(Kotlin 컴파일 오류가 나면 메시지를 그대로 받아 고친다) → adb 덮어 설치.
+  확인 못 한 Kotlin API(모두 `MainActivity.kt`): 권한 계약 `createIntent`/`parseResult`, `getSdkStatus`·`getOrCreate`·`getGrantedPermissions`, `ReadRecordsRequest`·`pageToken`, `TimeRangeFilter.between`, `onActivityResult` override, connect-client 1.1.0 ↔ compileSdk·AGP 8.9.1·coroutines 1.10.1 조합
+  - [ ] ① **고장 상태**: 디버그 APK 빌드가 Kotlin 컴파일까지 성공 / 덮어 설치 뒤 쌓인 계획·하루 평가·알림·타이머·AI 설정 그대로
+  - [ ] ② 설정 '수면' → '헬스 커넥트 연결'을 누르면 헬스 커넥트 권한 창이 뜨고 허용하면 `연결됨`(**사이드로드 앱에 부여되는지** — 안 되면 기능 중단) / 권한 창의 개인정보 링크로 안내 화면이 열림
+  - [ ] ③ 삼성 헬스에서 헬스 커넥트 동기화를 켠 뒤 앱을 열면 달력 칸 맨 아래 수면 시간 — 삼성 헬스의 지난 며칠과 대조(깨어 있음 빼는 방식이 다를 수 있음) / 낮잠이 더해지는지 / 같은 밤이 두 번 더해지지 않는지
+  - [ ] ④ 설정 '수면' 묶음·목표 고르기 창·달력 칸 `🌙7:12`(목표 채움)·`5:40`(못 채움)·하루 카드 `🌙 수면 … ✓/✗` 줄 모양 / 다크 모드
+  - [ ] ⑤ **고장 상태**: 헬스 커넥트 설정에서 권한을 끄고 앱을 열면 `연결 안 됨` + 저장된 수면은 달력에 그대로 / 비행기 모드에서도 읽힘
+  - 되돌리기 경로(옛 APK 덮어 설치 → sleep.json·sleep_goal.txt를 안 읽고 계획 그대로)는 미실시
 - [F-115 타이머 — 2026-12-08, 일반 트랙(새 실행 주체·권한·settings/timers.json)] 디버그 APK adb 덮어 설치 Success(501dafe). 설치 전 파일은 PC `success_habit_backup6-12-08_144451`(md5 같음, 키 파일은 복사 안 함).
   실행 뒤 plans.json·reviews.json·ai_comments.json·alarms.json md5 그대로(쓰기 0), timers.json 없음(0개 — 계획 화면 버튼 줄 없음), crash 0, appop USE_FULL_SCREEN_INTENT default(타이머 화면에 꺼짐 안내 줄 안 뜸).
   화면 사전 점검(펼친 화면): 계획 화면 그대로 · 설정 '타이머' 묶음 `타이머 만들기 없음` · '타이머 만들기' 화면 안내 줄·[+ 타이머 추가] 정상
