@@ -26,6 +26,7 @@ const registry = <String, (int, String, String)>{
   'alarm_settings.dart': (1, 'ui', 'F-114 알림 세팅(settings/alarms.json) — 설정의 알림 세팅 화면·오늘 화면 알림켜기만'),
   'log.dart': (1, 'ui', '덧붙이기(append)만 — 줄이 섞일 뿐 내용을 덮지 않는다'),
   'plans.dart': (1, 'ui', 'F-016 계획 화면·설정 편집 화면만'),
+  'sleep_store.dart': (2, 'ui', 'F-116 수면 사본(plans/sleep.json — 앱이 앞에 있을 때 헬스 커넥트에서 읽은 값)·수면 목표(settings/sleep_goal.txt — 설정 화면만). 한 저장소 안에서 읽기는 줄 세워 하나씩'),
   'timer_settings.dart': (1, 'ui', 'F-115 타이머 목록(settings/timers.json) — 설정의 타이머 만들기 화면만. 도는 타이머 timer/running.json은 Kotlin TimerReceiver만 쓴다(Dart는 안 씀)'),
   'widget_summary.dart': (1, 'ui', 'F-102 위젯 요약 — 앱만 쓰고 위젯(Kotlin)은 읽기만 한다'),
 };

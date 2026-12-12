@@ -16,6 +16,7 @@ import 'plan_screen.dart';
 import 'plans.dart';
 import 'platform.dart';
 import 'settings_screen.dart';
+import 'sleep_store.dart';
 import 'theme.dart';
 import 'timer_settings.dart';
 import 'widget_summary.dart';
@@ -53,11 +54,14 @@ Future<void> main() async {
   await alarms.sync();
   // F-115 타이머 — 목록은 settings/timers.json, 도는 타이머는 Kotlin TimerReceiver가 쥔다(계획 화면이 열릴 때 상태를 받는다).
   final timers = TimerStore(paths.timers);
-  runApp(ChaerokApp(plans: plans, ai: ai, alarms: alarms, timers: timers));
+  // F-116 수면 — 사본 plans/sleep.json·목표 settings/sleep_goal.txt. 앱 시작·다시 앞으로 올 때 헬스 커넥트에서 최근 35일을 읽는다
+  // (기다리지 않는다 — 읽는 동안에도 저장된 사본으로 화면을 띄운다).
+  final sleep = SleepStore(paths.sleep, paths.sleepGoal)..start();
+  runApp(ChaerokApp(plans: plans, ai: ai, alarms: alarms, timers: timers, sleep: sleep));
 }
 
 class ChaerokApp extends StatelessWidget {
-  const ChaerokApp({super.key, required this.plans, this.ai, this.alarms, this.timers});
+  const ChaerokApp({super.key, required this.plans, this.ai, this.alarms, this.timers, this.sleep});
 
   /// F-016 계획 — 첫 화면이자 설정 화면의 내용.
   final PlanStore plans;
@@ -71,6 +75,9 @@ class ChaerokApp extends StatelessWidget {
   /// F-115 타이머(main이 늘 넣는다 — null이면 '타이머' 묶음·계획 화면 버튼 줄이 없다).
   final TimerStore? timers;
 
+  /// F-116 수면(main이 늘 넣는다 — null이면 '수면' 묶음·달력 수면 글이 없다).
+  final SleepStore? sleep;
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
@@ -81,11 +88,11 @@ class ChaerokApp extends StatelessWidget {
       builder: (ctx, child) => AppNav(
         // 맨 밑 화면이 계획이라 메뉴의 '계획'은 위를 걷어내고 내려간다(같은 화면을 둘 만들지 않는다).
         openPlan: (c) => Navigator.of(c).popUntil((r) => r.isFirst),
-        openSettings: (c) => _push(c, SettingsScreen(plans: plans, ai: ai?.settings, alarms: alarms, timers: timers)),
+        openSettings: (c) => _push(c, SettingsScreen(plans: plans, ai: ai?.settings, alarms: alarms, timers: timers, sleep: sleep)),
         openHelp: (c) => _push(c, const HelpScreen()),
         child: guardTextScale(ctx, child),
       ),
-      home: PlanScreen(store: plans, ai: ai, alarms: alarms, timers: timers),
+      home: PlanScreen(store: plans, ai: ai, alarms: alarms, timers: timers, sleep: sleep),
     );
   }
 

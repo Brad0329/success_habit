@@ -9,11 +9,13 @@ import 'package:chaerok/alarm_screen.dart';
 import 'package:chaerok/log.dart';
 import 'package:chaerok/plan_screen.dart';
 import 'package:chaerok/plans.dart';
+import 'package:chaerok/sleep_store.dart';
 import 'package:chaerok/timer_settings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'alarm_fakes.dart';
+import 'sleep_fakes.dart';
 import 'timer_fakes.dart';
 
 DateTime d(int day) => DateTime(2026, 11, day);
@@ -645,6 +647,65 @@ void main() {
       expect(device.starts, isEmpty);
       expect(find.text(timerPermissionText), findsOneWidget);
       expect(label(t, 0), '5:00');
+    });
+  });
+
+  group('F-116 수면 — 달력 칸 맨 아래·하루 카드 맨 위', () {
+    setUp(() => initLog(tmp));
+
+    /// 실제 plans/sleep.json을 쓴 뒤 화면을 띄운다(오늘 11-13). 목표는 파일 없음 = 420분.
+    Future<SleepStore> open(WidgetTester t, Object? sleepFile) async {
+      writeSleepFile(tmp.path, sleepFile);
+      final sleep = sleepStoreAt(tmp.path, FakeSleepDevice(), now: () => DateTime(2026, 11, 13, 21, 4));
+      t.view.physicalSize = const Size(800, 2400);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      await t.pumpWidget(
+          MaterialApp(home: PlanScreen(store: _Store(tmp), sleep: sleep, now: () => DateTime(2026, 11, 13, 21, 4))));
+      await t.pump();
+      return sleep;
+    }
+
+    Finder cell(String day) => find.byKey(ValueKey('sleep-cell-$day'));
+    String cellText(WidgetTester t, String day) => t.widget<Text>(cell(day)).data!;
+    final anySleepCell =
+        find.byWidgetPredicate((w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('sleep-cell-'));
+    final dayLine = find.byKey(const ValueKey('sleep-day'));
+
+    testWidgets('(변이) 목표 420분에 432분인 날 🌙7:12, 340분인 날 5:40, 기록 없는 날·미래는 없음 / 목표 300분이면 340분인 날도 🌙5:40',
+        (t) async {
+      final sleep = await open(t, {'2026-11-10': 432, '2026-11-11': 340, '2026-11-20': 400});
+      expect(cellText(t, '2026-11-10'), '🌙7:12');
+      expect(cellText(t, '2026-11-11'), '5:40');
+      expect(cell('2026-11-12'), findsNothing);
+      expect(cell('2026-11-20'), findsNothing, reason: '미래는 수면 글 없음');
+      expect(anySleepCell, findsNWidgets(2));
+      expect(sleep.setGoal(300), isNull);
+      await t.pump();
+      expect(cellText(t, '2026-11-11'), '🌙5:40');
+      expect(cellText(t, '2026-11-10'), '🌙7:12');
+    });
+
+    testWidgets('(변이) 깨진 sleep.json이면 달력·하루 카드 수면 글 없음', (t) async {
+      await open(t, '{"2026-11-10": 2000}');
+      expect(anySleepCell, findsNothing);
+      await t.tap(day(10));
+      await t.pump();
+      expect(dayLine, findsNothing);
+    });
+
+    testWidgets('하루 카드: 432분이면 ✓ 줄, 340분이면 ✗ 줄, 기록 없는 날은 줄 없음', (t) async {
+      await open(t, {'2026-11-10': 432, '2026-11-11': 340});
+      expect(dayLine, findsNothing, reason: '오늘(11-13)은 기록 없음');
+      await t.tap(day(10));
+      await t.pump();
+      expect(t.widget<Text>(dayLine).data, '🌙 수면 7시간 12분 · 목표 7시간 ✓');
+      await t.tap(day(11));
+      await t.pump();
+      expect(t.widget<Text>(dayLine).data, '🌙 수면 5시간 40분 · 목표 7시간 ✗');
+      await t.tap(day(12));
+      await t.pump();
+      expect(dayLine, findsNothing);
     });
   });
 }

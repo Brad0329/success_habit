@@ -17,4 +17,6 @@
     </style>
     <!-- F-115 해제 화면(TimerAlarmActivity) — 다크 모드 -->
     <style name="TimerAlarmTheme" parent="@android:style/Theme.Material.NoActionBar" />
+    <!-- F-116 개인정보 안내 화면(SleepPrivacyActivity) — 다크 모드 -->
+    <style name="SleepPrivacyTheme" parent="@android:style/Theme.Material" />
 </resources>

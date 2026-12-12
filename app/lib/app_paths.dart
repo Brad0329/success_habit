@@ -25,6 +25,12 @@ const alarmsFileName = 'alarms.json';
 /// [AppPaths.settings] 안의 타이머 파일(사용자 설정, F-115 — SCHEMA 변경 이력 2026-12-08). 목록이라 값 하나에 파일 하나(.txt)가 아니다.
 const timersFileName = 'timers.json';
 
+/// [AppPaths.plans] 안의 수면 사본(사용자 데이터, F-116 — SCHEMA 변경 이력 2026-12-12). 깬 날 → 총 수면 분.
+const sleepFileName = 'sleep.json';
+
+/// [AppPaths.settings] 안의 수면 목표(사용자 설정, F-116 — 값 하나에 파일 하나, 분 한 줄).
+const sleepGoalFileName = 'sleep_goal.txt';
+
 /// files 폴더의 앱 로그(산출물 — 1MB 넘으면 `.1`로 밀어 둔다).
 const logFileName = 'chaerok.log';
 
@@ -54,6 +60,12 @@ class AppPaths {
 
   /// F-115 도는 타이머(산출물 — Kotlin `TimerReceiver`만 읽고 쓴다, Dart는 채널 `timerState`로만 본다). 이름은 `timer_contract_test`가 Kotlin과 대조한다.
   File get timerRunning => File('$root/timer/running.json');
+
+  /// F-116 수면 사본([sleepFileName]) — 헬스 커넥트에서 읽은 값, 계획·평가와 따로 파일.
+  File get sleep => File('$root/plans/$sleepFileName');
+
+  /// F-116 수면 목표([sleepGoalFileName]) — 분 한 줄.
+  File get sleepGoal => File('$root/settings/$sleepGoalFileName');
 
   /// F-102 홈 화면 위젯 요약(산출물). 위젯(Kotlin `PlanWidget`)이 같은 이름을 읽는다.
   File get widgetSummary => File('$root/widget/today.json');
