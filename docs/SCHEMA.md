@@ -19,6 +19,7 @@
 ## 핵심 엔티티와 관계
 - **계획·하루 평가** = 파일 2개. 다른 것과 관계 없음.
 - **하루 AI 코멘트**(F-112) = `plans/ai_comments.json` — 날짜 키로만 하루 평가와 이어지고 따로 파일. **설정 값**(F-111) = `settings/`, 값 하나에 파일 하나. **알림 설정**(F-114) = `settings/alarms.json` 하나(묶음 목록이라 JSON).
+- **수면**(F-116) = `plans/sleep.json`(깬 날 → 총 수면 분, 헬스 커넥트 사본) — 날짜 키로만 달력과 이어지고 계획·평가와 관계 없음. **수면 목표** = `settings/sleep_goal.txt`(값 하나에 파일 하나).
 
 ## 도메인별 설계 결정
 
@@ -27,7 +28,8 @@
 filesDir/
   plans/plans.json, reviews.json   ← 사용자 데이터. 계획·하루 평가
   plans/ai_comments.json           ← 사용자 데이터(F-112 하루 AI 코멘트 — 날짜 → {text, at})
-  settings/*.txt                   ← 사용자 설정(F-111 — gemini_api_key·settings_password·ai_prompt_day·ai_prompt_period, 값 하나에 파일 하나)
+  plans/sleep.json                 ← 사용자 데이터(F-116 헬스 커넥트 수면 사본 — 깬 날 → 총 수면 분. 다시 만들 수 없는 값이 생겨 사용자 데이터로 다룬다)
+  settings/*.txt                   ← 사용자 설정(F-111 — gemini_api_key·settings_password·ai_prompt_day·ai_prompt_period, F-116 sleep_goal(수면 목표 분), 값 하나에 파일 하나)
   settings/alarms.json             ← 사용자 설정(F-114 알림 전체 켜기 + 묶음 목록)
   settings/timers.json             ← 사용자 설정(F-115 타이머 목록 — 초)
   chaerok.log, chaerok.log.1       ← 산출물(로그)
