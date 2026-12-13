@@ -17,4 +17,6 @@
     </style>
     <!-- F-115 해제 화면(TimerAlarmActivity) — 밝은 모드 -->
     <style name="TimerAlarmTheme" parent="@android:style/Theme.Material.Light.NoActionBar" />
+    <!-- F-116 개인정보 안내 화면(SleepPrivacyActivity) — 밝은 모드, 제목줄에 앱 이름 -->
+    <style name="SleepPrivacyTheme" parent="@android:style/Theme.Material.Light" />
 </resources>

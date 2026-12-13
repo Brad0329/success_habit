@@ -10,16 +10,37 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.util.Log
+import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.PermissionController
+import androidx.health.connect.client.permission.HealthPermission
+import androidx.health.connect.client.records.SleepSessionRecord
+import androidx.health.connect.client.request.ReadRecordsRequest
+import androidx.health.connect.client.time.TimeRangeFilter
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.time.Instant
+import java.time.ZoneId
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 /**
  * 채널 "chaerok/app" — Dart가 부르는 기기 기능. 앱 files 폴더 경로·F-103 링크 열기·F-102 위젯(F-114 알림도 같은 신호)으로 열렸는지·
  * AI 코멘트 공유(깔린 앱 찾기·그 앱으로 글 보내기)·F-114 알림(다시 걸기·알림 권한 묻기/보기·앱 알림 설정 열기)(lib/platform.dart)과
  * F-102 위젯 다시 그리기(lib/widget_summary.dart). F-115 타이머(시작·취소·도는 상태 — [TimerReceiver], 전체 화면 알림 허용 보기/열기).
+ * F-116 수면(헬스 커넥트 상태·수면 읽기 권한 묻기·수면 세션 원자료 읽기 — **읽기만**, 날짜·총 수면 계산은 Dart `sleep.dart`).
  */
 class MainActivity : FlutterActivity() {
+    /** F-116 헬스 커넥트의 suspend 함수(권한 확인·읽기)를 돌리는 곳 — 화면이 닫히면 함께 취소한다. */
+    private val scope = MainScope()
+
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "chaerok/app").setMethodCallHandler { call, result ->
@@ -54,6 +75,9 @@ class MainActivity : FlutterActivity() {
                     openFullScreenIntentSettings()
                     result.success(null)
                 }
+                "sleepStatus" -> sleepStatus(result)
+                "requestSleepPermission" -> requestSleepPermission(result)
+                "readSleep" -> readSleep(call.argument<Number>(KEY_SLEEP_FROM)?.toLong(), call.argument<Number>(KEY_SLEEP_TO)?.toLong(), result)
                 else -> result.notImplemented()
             }
         }
@@ -86,11 +110,145 @@ class MainActivity : FlutterActivity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQUEST_SLEEP) {
+            // F-116 안드로이드 14+ — 답의 grantResults 대신 헬스 커넥트에 부여 목록을 다시 묻는다(조사 2026-12-12).
+            finishSleepPermissionFromController()
+            return
+        }
         if (requestCode != REQUEST_NOTIFICATIONS) return
         val granted = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
         Log.i(TAG, "알림 권한 답: ${if (granted) "허용" else "거부"}")
         permissionResult?.success(granted)
         permissionResult = null
+    }
+
+    /** F-116 수면 권한 묻기를 기다리는 답(한 번에 하나). */
+    private var sleepPermissionResult: MethodChannel.Result? = null
+
+    /** F-116 헬스 커넥트 상태 — `{sdk, granted}`. sdk가 [HealthConnectClient.SDK_AVAILABLE]이 아니면 권한은 묻지 않고 false. */
+    private fun sleepStatus(result: MethodChannel.Result) {
+        val sdk = HealthConnectClient.getSdkStatus(this)
+        if (sdk != HealthConnectClient.SDK_AVAILABLE) {
+            Log.i(TAG, "sleepStatus: 헬스 커넥트를 쓸 수 없음(sdk 상태 $sdk)")
+            result.success(mapOf(KEY_SLEEP_SDK to sdk, KEY_SLEEP_GRANTED to false))
+            return
+        }
+        scope.launch {
+            try {
+                val granted = HealthConnectClient.getOrCreate(this@MainActivity).permissionController
+                    .getGrantedPermissions().contains(SLEEP_READ)
+                result.success(mapOf(KEY_SLEEP_SDK to sdk, KEY_SLEEP_GRANTED to granted))
+            } catch (e: CancellationException) {
+                throw e // 화면이 닫혀 취소됨 — 답할 곳이 없다
+            } catch (e: Exception) {
+                Log.e(TAG, "sleepStatus: 권한 확인 실패", e)
+                result.error("sleep_status", e.javaClass.simpleName, null)
+            }
+        }
+    }
+
+    /**
+     * F-116 수면 읽기 권한을 묻는다. 안드로이드 14+는 헬스 커넥트가 플랫폼 권한이라 [requestPermissions] —
+     * 계약의 인텐트는 14+에서 ComponentActivity만 가로채는 가짜 액션이라 FlutterActivity가 띄우면 ActivityNotFoundException.
+     * 13 이하는 계약의 인텐트를 [startActivityForResult]로 띄우고 [onActivityResult]에서 [parseResult]로 읽는다.
+     */
+    private fun requestSleepPermission(result: MethodChannel.Result) {
+        if (HealthConnectClient.getSdkStatus(this) != HealthConnectClient.SDK_AVAILABLE) {
+            Log.w(TAG, "requestSleepPermission: 헬스 커넥트를 쓸 수 없음 — 거부로 답한다")
+            result.success(false)
+            return
+        }
+        sleepPermissionResult?.let {
+            Log.w(TAG, "수면 권한 묻기가 겹침 — 앞의 것은 거부로 답한다")
+            it.success(false)
+        }
+        sleepPermissionResult = result
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            requestPermissions(arrayOf(SLEEP_READ), REQUEST_SLEEP)
+            return
+        }
+        val ask = PermissionController.createRequestPermissionResultContract().createIntent(this, setOf(SLEEP_READ))
+        try {
+            startActivityForResult(ask, REQUEST_SLEEP)
+        } catch (e: ActivityNotFoundException) {
+            Log.w(TAG, "requestSleepPermission: 헬스 커넥트 권한 화면이 없음", e)
+            finishSleepPermission(false)
+        }
+    }
+
+    /** 13 이하 헬스 커넥트 권한 창의 답 — FlutterActivity는 ComponentActivity가 아니라 Activity Result API 대신 이것을 쓴다(super는 플러그인에 넘긴다). */
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_SLEEP) return
+        val granted = PermissionController.createRequestPermissionResultContract().parseResult(resultCode, data)
+        finishSleepPermission(granted.contains(SLEEP_READ))
+    }
+
+    /** 14+ 권한 창의 답 — 헬스 커넥트에 부여 목록을 다시 묻는다. */
+    private fun finishSleepPermissionFromController() {
+        scope.launch {
+            val granted = try {
+                HealthConnectClient.getOrCreate(this@MainActivity).permissionController
+                    .getGrantedPermissions().contains(SLEEP_READ)
+            } catch (e: CancellationException) {
+                throw e // 화면이 닫혀 취소됨 — 답할 곳이 없다
+            } catch (e: Exception) {
+                Log.e(TAG, "수면 권한 답 확인 실패 — 거부로 답한다", e)
+                false
+            }
+            finishSleepPermission(granted)
+        }
+    }
+
+    private fun finishSleepPermission(granted: Boolean) {
+        Log.i(TAG, "수면 권한 답: ${if (granted) "허용" else "거부"}")
+        sleepPermissionResult?.success(granted)
+        sleepPermissionResult = null
+    }
+
+    /**
+     * F-116 [from]~[to](밀리초) 사이의 수면 세션 원자료 — 세션마다 `{start, end, endOffset, stages}`.
+     * 페이지를 끝까지(pageToken이 null이거나 빈 글일 때까지) 받는다 — 첫 페이지만 받으면 1000건에서 조용히 잘린다.
+     * 끝 오프셋이 없는 기록은 폰 지금 시간대의 그 시각 오프셋으로 채운다. 로그에는 건수만(수면 값·시각 금지).
+     */
+    private fun readSleep(from: Long?, to: Long?, result: MethodChannel.Result) {
+        if (from == null || to == null || to < from) {
+            Log.w(TAG, "readSleep: 인자가 맞지 않음")
+            result.error("bad_args", "from·to", null)
+            return
+        }
+        scope.launch {
+            try {
+                val client = HealthConnectClient.getOrCreate(this@MainActivity)
+                val filter = TimeRangeFilter.between(Instant.ofEpochMilli(from), Instant.ofEpochMilli(to))
+                val sessions = mutableListOf<Map<String, Any>>()
+                var pages = 0
+                var pageToken: String? = null
+                do {
+                    val response = client.readRecords(ReadRecordsRequest(SleepSessionRecord::class, filter, pageToken = pageToken))
+                    response.records.mapTo(sessions) { sessionMap(it) }
+                    pages++
+                    pageToken = response.pageToken
+                } while (!pageToken.isNullOrEmpty())
+                Log.i(TAG, "readSleep: 세션 ${sessions.size}건, ${pages}쪽")
+                result.success(sessions)
+            } catch (e: CancellationException) {
+                throw e // 화면이 닫혀 취소됨 — 답할 곳이 없다
+            } catch (e: Exception) {
+                Log.e(TAG, "readSleep: 읽기 실패", e)
+                result.error("sleep_read", e.javaClass.simpleName, null)
+            }
+        }
+    }
+
+    private fun sessionMap(r: SleepSessionRecord): Map<String, Any> {
+        val offset = r.endZoneOffset ?: ZoneId.systemDefault().rules.getOffset(r.endTime)
+        return mapOf(
+            KEY_SLEEP_START to r.startTime.toEpochMilli(),
+            KEY_SLEEP_END to r.endTime.toEpochMilli(),
+            KEY_SLEEP_END_OFFSET to offset.totalSeconds,
+            KEY_SLEEP_STAGES to r.stages.map { listOf(it.startTime.toEpochMilli(), it.endTime.toEpochMilli(), it.stage) },
+        )
     }
 
     /** 지금 이 앱의 알림이 보이는가 — 권한 거부·앱 알림 끔이면 false. */
@@ -194,6 +352,20 @@ class MainActivity : FlutterActivity() {
         private const val TAG = "chaerok"
 
         private const val REQUEST_NOTIFICATIONS = 114
+        private const val REQUEST_SLEEP = 116
+
+        /** F-116 수면 읽기 권한 이름("android.permission.health.READ_SLEEP" — 매니페스트에 같은 이름). */
+        private val SLEEP_READ = HealthPermission.getReadPermission(SleepSessionRecord::class)
+
+        /** F-116 채널 인자·결과 키 — Dart `platform.dart`와 같다(`sleep_contract_test`). */
+        const val KEY_SLEEP_SDK = "sdk"
+        const val KEY_SLEEP_GRANTED = "granted"
+        const val KEY_SLEEP_FROM = "from"
+        const val KEY_SLEEP_TO = "to"
+        const val KEY_SLEEP_START = "start"
+        const val KEY_SLEEP_END = "end"
+        const val KEY_SLEEP_END_OFFSET = "endOffset"
+        const val KEY_SLEEP_STAGES = "stages"
 
         /** 위젯(PlanWidget)·F-114 알림(AlarmReceiver)이 앱을 열 때 싣는 신호 — 오늘 목록으로 옮긴다. */
         const val EXTRA_FOCUS_TODAY = "focus_today"

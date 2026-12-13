@@ -63,6 +63,8 @@ void main() {
       'scheduleAlarm', 'requestNotificationPermission', 'notificationsEnabled', 'openNotificationSettings',
       // F-115 타이머(timer_contract_test가 따로 본다)
       'startTimer', 'cancelTimer', 'timerState', 'canUseFullScreenIntent', 'openFullScreenIntentSettings',
+      // F-116 수면(sleep_contract_test가 따로 본다)
+      'sleepStatus', 'requestSleepPermission', 'readSleep',
     },
         reason: '정규식이 비어 통과하지 않게');
     expect(handled, called);

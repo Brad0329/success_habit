@@ -1,6 +1,6 @@
 /// 채널 "chaerok/app"(MainActivity.kt) — 앱이 쓰는 기기 기능은 앱 files 폴더 경로·F-103 링크 열기·F-102 위젯으로 열렸는지·
 /// AI 코멘트 공유(깔린 앱 찾기·그 앱으로 글 보내기, 여기)·F-114 알림(다시 걸기·알림 권한 묻기/보기·앱 알림 설정 열기, 여기)·
-/// F-115 타이머(시작·취소·도는 상태·전체 화면 알림 허용 보기/열기, 여기)와 F-102 위젯 다시 그리기(`widget_summary.dart`)다.
+/// F-115 타이머(시작·취소·도는 상태·전체 화면 알림 허용 보기/열기, 여기)·F-116 수면(헬스 커넥트 상태·권한 묻기·읽기, 여기)과 F-102 위젯 다시 그리기(`widget_summary.dart`)다.
 library;
 
 import 'package:flutter/services.dart';
@@ -61,3 +61,26 @@ Future<bool> canUseFullScreenIntent() async =>
 
 /// F-115 이 앱의 전체 화면 알림 허용 화면을 연다(안드로이드 14+, 그 아래는 앱 알림 설정).
 Future<void> openFullScreenIntentSettings() => _channel.invokeMethod<void>('openFullScreenIntentSettings');
+
+/// F-116 헬스 커넥트 상태 — `{sdk, granted}`(키는 아래 상수). sdk = `HealthConnectClient.getSdkStatus`(1 없음·2 설치/업데이트 필요·3 쓸 수 있음),
+/// granted = 수면 읽기 권한이 있나(sdk가 3이 아니면 늘 false).
+Future<Map<String, Object?>?> sleepStatus() async =>
+    (await _channel.invokeMethod<Map<Object?, Object?>>('sleepStatus'))?.cast<String, Object?>();
+
+/// F-116 수면 읽기 권한을 묻는다(헬스 커넥트 권한 창). 부여되면 true.
+Future<bool> requestSleepPermission() async => (await _channel.invokeMethod<bool>('requestSleepPermission')) ?? false;
+
+/// F-116 [from]~[to](밀리초) 사이의 수면 세션 원자료 — 세션마다 `{start, end, endOffset, stages}`(키는 아래 상수),
+/// stages = `[[시작 밀리초, 끝 밀리초, 종류 번호], …]`. Kotlin이 페이지를 끝까지 받아 돌려준다. 계산은 `sleep.dart`.
+Future<List<Object?>> readSleep(int from, int to) async =>
+    (await _channel.invokeListMethod<Object?>('readSleep', {sleepFromKey: from, sleepToKey: to})) ?? const [];
+
+/// F-116 채널 인자·결과 키 — Kotlin `MainActivity`와 같다(`sleep_contract_test`).
+const sleepSdkKey = 'sdk';
+const sleepGrantedKey = 'granted';
+const sleepFromKey = 'from';
+const sleepToKey = 'to';
+const sleepStartKey = 'start';
+const sleepEndKey = 'end';
+const sleepEndOffsetKey = 'endOffset';
+const sleepStagesKey = 'stages';
