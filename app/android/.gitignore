@@ -10,5 +10,7 @@ GeneratedPluginRegistrant.java
 # Remember to never publicly share your keystore.
 # See https://flutter.dev/to/reference-keystore
 key.properties
+# F-117 Firebase 설정 — 공개 저장소라 커밋하지 않는다(CLAUDE.md '전제')
+app/google-services.json
 **/*.keystore
 **/*.jks
