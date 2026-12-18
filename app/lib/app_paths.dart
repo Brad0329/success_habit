@@ -10,14 +10,7 @@ const planFileName = 'plans.json';
 /// [AppPaths.plans] 안의 하루 평가 파일(사용자 데이터, F-024).
 const reviewFileName = 'reviews.json';
 
-/// [AppPaths.plans] 안의 하루 AI 코멘트 파일(사용자 데이터, F-112 — SCHEMA 변경 이력 2026-12-06).
-const aiCommentsFileName = 'ai_comments.json';
-
-/// [AppPaths.settings] 안의 설정 값 파일(사용자 설정, F-111 — 값 하나에 파일 하나). 채록 시절 같은 이름 파일이 남아 있으면 그대로 읽는다.
-const apiKeyFileName = 'gemini_api_key.txt';
-const settingsPasswordFileName = 'settings_password.txt';
-const dayPromptFileName = 'ai_prompt_day.txt';
-const periodPromptFileName = 'ai_prompt_period.txt';
+// F-111~113 AI 코멘트 폐기(2026-12-18 — SCHEMA 변경 이력): 옛 폰에 남은 plans/ai_comments.json·settings/의 AI 설정 파일은 읽지도 쓰지도 지우지도 않는다.
 
 /// [AppPaths.settings] 안의 알림 세팅 파일(사용자 설정, F-114 — SCHEMA 변경 이력 2026-12-07). 묶음 목록이라 값 하나에 파일 하나(.txt)가 아니다.
 const alarmsFileName = 'alarms.json';
@@ -49,10 +42,7 @@ class AppPaths {
   /// 계획([planFileName])·하루 평가([reviewFileName]).
   Directory get plans => Directory('$root/plans');
 
-  /// F-112 하루 AI 코멘트([aiCommentsFileName]) — 계획 폴더 안, 계획·평가와 따로 파일.
-  File get aiComments => File('$root/plans/$aiCommentsFileName');
-
-  /// F-111 AI 설정 값(키·비밀번호·프롬프트 — 값 하나에 파일 하나).
+  /// 사용자 설정 폴더(알림·타이머·수면 목표·채팅 값 — 값 하나에 파일 하나 또는 목록 파일).
   Directory get settings => Directory('$root/settings');
 
   /// F-114 알림 세팅([alarmsFileName]) — 전체 켜기 + 묶음 목록.

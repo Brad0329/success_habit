@@ -8,22 +8,22 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import 'ai_share.dart';
 import 'app_menu.dart';
 import 'chat.dart';
 import 'chat_room.dart';
 import 'log.dart';
+import 'share_sheet.dart';
 
 const chatNoticeText = '채팅 메시지와 닉네임은 구글 Firebase 서버에 저장됩니다. 계획·평가·수면은 보내지 않습니다.';
 const chatBrokenText = '채팅 파일을 읽지 못했습니다';
 
 class ChatScreen extends StatefulWidget {
-  const ChatScreen({super.key, required this.kit, this.share = const AiShare()});
+  const ChatScreen({super.key, required this.kit, this.share = const ShareSheet()});
 
   final ChatKit kit;
 
   /// 초대 코드 보내기 — 기존 공유 창(카카오톡 등).
-  final AiShare share;
+  final ShareSheet share;
 
   @override
   State<ChatScreen> createState() => _ChatScreenState();
@@ -200,7 +200,7 @@ class _Room extends StatefulWidget {
   const _Room({super.key, required this.kit, required this.share});
 
   final ChatKit kit;
-  final AiShare share;
+  final ShareSheet share;
 
   @override
   State<_Room> createState() => _RoomState();
@@ -255,7 +255,7 @@ class _RoomState extends State<_Room> {
     switch (a) {
       case _RoomAction.invite:
         final code = kit.local.room!;
-        await showAiShareSheet(context, widget.share, '성공습관 채팅방 초대 코드: $code\n⋯ 메뉴 → 채팅 → 초대 코드로 들어가기');
+        await showShareSheet(context, widget.share, '성공습관 채팅방 초대 코드: $code\n⋯ 메뉴 → 채팅 → 초대 코드로 들어가기');
       case _RoomAction.rename:
         final error = await showDialog<String?>(context: context, builder: (_) => _RenameDialog(kit: kit));
         if (error != null && mounted) _snack(context, error);

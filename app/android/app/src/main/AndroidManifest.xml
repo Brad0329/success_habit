@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- INTERNET — F-111~113 AI 코멘트가 사용자 Gemini 키로 Gemini를 부를 때만 쓴다(2026-12-06 사용자 결정). -->
+    <!-- INTERNET — F-117 친구 채팅(Firebase)만 쓴다(2026-12-17 사용자 결정 — F-111~113 AI 코멘트는 2026-12-18 폐기). -->
     <uses-permission android:name="android.permission.INTERNET"/>
     <!-- F-114 알림 세팅(2026-12-07 사용자 결정) — 알림 표시(13+, 켤 때 묻는다)·정확한 시각 알람(13+는 USE_EXACT_ALARM 설치 때 허용,
          12는 SCHEDULE_EXACT_ALARM)·재부팅 뒤 다시 걸기. 진동(VIBRATE)·마이크는 쓰지 않는다. -->
@@ -115,7 +115,7 @@
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
         </intent>
-        <!-- AI 코멘트 공유 — 깔린 AI 앱·카카오톡 중 글 공유를 받는 앱을 찾는다(안드로이드 11+ 패키지 보기 제한, MainActivity shareTargets). -->
+        <!-- F-117 초대 코드 공유 — 카카오톡이 깔려 있고 글 공유를 받는지 찾는다(안드로이드 11+ 패키지 보기 제한, MainActivity shareTargets). -->
         <intent>
             <action android:name="android.intent.action.SEND"/>
             <data android:mimeType="text/plain"/>
