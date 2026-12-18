@@ -247,7 +247,7 @@ class _RoomState extends State<_Room> {
           context: context,
           builder: (c) => AlertDialog(
             title: const Text('방을 나갈까요?'),
-            content: const Text('내가 보낸 메시지는 방에 남습니다. 다시 들어오려면 초대 코드가 필요합니다.'),
+            content: const Text('내가 보낸 메시지는 방에 남습니다. 마지막 사람이면 방과 대화가 모두 지워집니다. 다시 들어오려면 초대 코드가 필요합니다.'),
             actions: [
               TextButton(onPressed: () => Navigator.of(c).pop(false), child: const Text('취소')),
               TextButton(key: const ValueKey('chat-leave-ok'), onPressed: () => Navigator.of(c).pop(true), child: const Text('나가기')),
