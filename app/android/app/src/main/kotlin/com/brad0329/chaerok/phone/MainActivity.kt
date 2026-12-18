@@ -28,7 +28,7 @@ import kotlinx.coroutines.launch
 
 /**
  * 채널 "chaerok/app" — Dart가 부르는 기기 기능. 앱 files 폴더 경로·F-103 링크 열기·F-102 위젯(F-114 알림도 같은 신호)으로 열렸는지·
- * AI 코멘트 공유(깔린 앱 찾기·그 앱으로 글 보내기)·F-114 알림(다시 걸기·알림 권한 묻기/보기·앱 알림 설정 열기)(lib/platform.dart)과
+ * F-117 초대 코드 공유(깔린 앱 찾기·그 앱으로 글 보내기)·F-114 알림(다시 걸기·알림 권한 묻기/보기·앱 알림 설정 열기)(lib/platform.dart)과
  * F-102 위젯 다시 그리기(lib/widget_summary.dart). F-115 타이머(시작·취소·도는 상태 — [TimerReceiver], 전체 화면 알림 허용 보기/열기).
  * F-116 수면(헬스 커넥트 상태·수면 읽기 권한 묻기·수면 세션 원자료 읽기 — **읽기만**, 날짜·총 수면 계산은 Dart `sleep.dart`).
  */
@@ -321,7 +321,7 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    /** AI 코멘트 공유 — 받은 패키지 중 깔려 있고 글 공유(ACTION_SEND text/plain)를 받는 것만, 받은 순서 그대로. */
+    /** F-117 초대 코드 공유 — 받은 패키지 중 깔려 있고 글 공유(ACTION_SEND text/plain)를 받는 것만, 받은 순서 그대로. */
     private fun shareTargets(packages: List<*>?): List<String> {
         if (packages == null) {
             Log.w(TAG, "shareTargets: 패키지 목록이 아님")
@@ -333,7 +333,7 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    /** AI 코멘트 공유 — 그 앱으로 글을 바로 보낸다(공유 창을 거치지 않음). 보낼 수 없으면 false. 글은 로그에 남기지 않는다. */
+    /** F-117 초대 코드 공유 — 그 앱으로 글을 바로 보낸다(공유 창을 거치지 않음). 보낼 수 없으면 false. 글은 로그에 남기지 않는다. */
     private fun shareText(pkg: String?, text: String?): Boolean {
         if (pkg == null || text == null) {
             Log.w(TAG, "shareText: 패키지나 글이 없음")

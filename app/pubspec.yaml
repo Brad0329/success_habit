@@ -8,8 +8,7 @@ environment:
   sdk: ^3.9.2
 
 # 이름 `chaerok`은 갈라지기 전 그대로 둔다(import 경로). 녹음·웹뷰를 쓰지 않고, F-114 알림은 플러그인 없이 Kotlin(AlarmReceiver)으로
-# (수집·AI 분류 쪽 의존성은 M채록 저장소로 갔다, 2026-11-21). 네트워크는 F-111~113 AI 코멘트가 사용자 Gemini 키로
-# Gemini를 부를 때 — `http`는 그 호출(lib/gemini.dart 한 곳)용(2026-12-06 사용자 결정) — 와 F-117 친구 채팅에 쓴다.
+# (수집·AI 분류 쪽 의존성은 M채록 저장소로 갔다, 2026-11-21). 네트워크는 F-117 친구 채팅에만 쓴다.
 # 첫 플러그인 셋 `firebase_core`·`firebase_auth`(익명 로그인)·`cloud_firestore`는 F-117 채팅 메시지·닉네임만 사용자의 Firebase 프로젝트로
 # 보낸다(2026-12-17 사용자 승인 — 계획·평가·수면은 보내지 않는다). 버전은 Flutter 3.35(Dart 3.9.2)에서 테스트용 fake_cloud_firestore 4.1.1과
 # 함께 도는 판이다: cloud_firestore 7.x는 풀리지 않고(fake 4.2+가 meta 1.17을 요구 — Flutter가 1.16에 묶음), 6.7.0부터는
@@ -19,7 +18,6 @@ dependencies:
     sdk: flutter
 
   cupertino_icons: ^1.0.8
-  http: ^1.6.0
   firebase_core: ^4.12.0
   firebase_auth: ">=6.5.0 <6.5.5"
   cloud_firestore: ">=6.6.0 <6.7.0"

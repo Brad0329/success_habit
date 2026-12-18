@@ -128,7 +128,7 @@ void main() {
     });
   });
 
-  test('서버로 가는 값은 닉네임·글·uid·시각뿐 — 채팅 파일은 계획·평가·수면·AI 저장소를 읽지 않는다(소스 훑기)', () {
+  test('서버로 가는 값은 닉네임·글·uid·시각뿐 — 채팅 파일은 계획·평가·수면 저장소를 읽지 않는다(소스 훑기)', () {
     final files = Directory('lib')
         .listSync()
         .whereType<File>()
@@ -136,8 +136,8 @@ void main() {
         .toList();
     expect(files.length, greaterThanOrEqualTo(4), reason: '훑을 파일을 못 찾으면 통과해 버린다');
     final forbidden = RegExp(
-        r"import '(plans|plan_\w+|sleep\w*|ai_comments|ai_summary|ai_settings|widget_summary|alarm_\w+|timer_\w+)\.dart'|"
-        r'\b(PlanStore|SleepStore|AiCommentStore|AiSettings|AlarmStore|TimerStore)\b');
+        r"import '(plans|plan_\w+|sleep\w*|widget_summary|alarm_\w+|timer_\w+)\.dart'|"
+        r'\b(PlanStore|SleepStore|AlarmStore|TimerStore)\b');
     final hits = <String>[];
     for (final f in files) {
       for (final (i, line) in f.readAsLinesSync().indexed) {

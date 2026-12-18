@@ -8,8 +8,6 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 
-import 'ai_comments.dart';
-import 'ai_settings.dart';
 import 'alarm_settings.dart';
 import 'app_menu.dart';
 import 'app_paths.dart';
@@ -17,7 +15,6 @@ import 'chat_dot.dart';
 import 'chat_local.dart';
 import 'chat_room.dart';
 import 'chat_screen.dart';
-import 'gemini.dart';
 import 'help_screen.dart';
 import 'log.dart';
 import 'plan_screen.dart';
@@ -55,8 +52,6 @@ Future<void> main() async {
   // F-102 홈 화면 위젯 요약 — 계획이 바뀔 때·앱이 다시 앞으로 올 때 다시 쓴다.
   final widgetSync = WidgetSync(plans, paths.widgetSummary)..start();
   await widgetSync.sync();
-  // F-111~113 AI 코멘트 — 설정 값(settings/)·하루 코멘트(plans/ai_comments.json)는 계획과 따로 파일.
-  final ai = AiKit(settings: AiSettings(paths.settings), comments: AiCommentStore(paths.aiComments), gemini: Gemini());
   // F-114 알림 — 설정(settings/alarms.json)에서 한 주의 울릴 시각(alarm/weekly.json)을 다시 쓰고 알람 수신기에 다시 걸게 한다.
   final alarms = AlarmStore(paths.alarms, paths.alarmWeekly);
   await alarms.sync();
@@ -69,7 +64,7 @@ Future<void> main() async {
   // (실패해도 계획 기능은 그대로 — 로그 1줄, 채팅 화면만 "연결하지 못했습니다").
   // F-118 위젯 빨간 점 — 산출물 widget/chat_dot.txt(앱이 살아 있을 때만 켜고 끈다).
   final chat = ChatKit(ChatLocal(roomFile: paths.chatRoom, nameFile: paths.chatName, readFile: paths.chatRead), dot: ChatDot(paths.chatDot, refresh: refreshWidget));
-  runApp(ChaerokApp(plans: plans, ai: ai, alarms: alarms, timers: timers, sleep: sleep, chat: chat));
+  runApp(ChaerokApp(plans: plans, alarms: alarms, timers: timers, sleep: sleep, chat: chat));
   unawaited(_connectChat(chat));
 }
 
@@ -86,13 +81,10 @@ Future<void> _connectChat(ChatKit chat) async {
 }
 
 class ChaerokApp extends StatelessWidget {
-  const ChaerokApp({super.key, required this.plans, this.ai, this.alarms, this.timers, this.sleep, this.chat});
+  const ChaerokApp({super.key, required this.plans, this.alarms, this.timers, this.sleep, this.chat});
 
   /// F-016 계획 — 첫 화면이자 설정 화면의 내용.
   final PlanStore plans;
-
-  /// F-111~113 AI 코멘트(main이 늘 넣는다 — null이면 AI 버튼·설정 묶음이 없다).
-  final AiKit? ai;
 
   /// F-114 알림 세팅(main이 늘 넣는다 — null이면 '알림' 묶음·오늘 화면 단추가 없다).
   final AlarmStore? alarms;
@@ -118,11 +110,11 @@ class ChaerokApp extends StatelessWidget {
         openPlan: (c) => Navigator.of(c).popUntil((r) => r.isFirst),
         openChat: chat == null ? null : (c) => _push(c, ChatScreen(kit: chat!)),
         chatUnread: chat?.unread,
-        openSettings: (c) => _push(c, SettingsScreen(plans: plans, ai: ai?.settings, alarms: alarms, timers: timers, sleep: sleep)),
+        openSettings: (c) => _push(c, SettingsScreen(plans: plans, alarms: alarms, timers: timers, sleep: sleep)),
         openHelp: (c) => _push(c, const HelpScreen()),
         child: guardTextScale(ctx, child),
       ),
-      home: PlanScreen(store: plans, ai: ai, alarms: alarms, timers: timers, sleep: sleep),
+      home: PlanScreen(store: plans, alarms: alarms, timers: timers, sleep: sleep),
     );
   }
 

@@ -67,7 +67,7 @@ Future<void> _openSettings(AlarmStore store) async {
   }
 }
 
-/// 설정 화면 'AI' 묶음 위의 '알림' 묶음 — '알림 세팅' 줄 하나(오른쪽 `켜짐 · N개`/`꺼짐`, N = 켜진 묶음 수).
+/// 설정 화면의 '알림' 묶음 — '알림 세팅' 줄 하나(오른쪽 `켜짐 · N개`/`꺼짐`, N = 켜진 묶음 수).
 class AlarmSettingsSection extends StatelessWidget {
   const AlarmSettingsSection({super.key, required this.store});
   final AlarmStore store;
