@@ -162,6 +162,36 @@ void main() {
     expect(dot(t), isFalse);
   });
 
+  // 버그(2026-12-18 사용자 "위젯의 빨간점 안나오는거 같다"): 채팅 화면을 연 채 홈으로 나가면 화면이 닫히지 않아 '읽는 중'으로 남았다 —
+  // 안 읽은 수를 세지 않고(위젯 점이 안 켜짐) 새 메시지를 읽은 것으로 썼다. 앱이 뒤로 가면 읽는 중이 아니다.
+  testWidgets('채팅 화면을 연 채 앱이 뒤로 가면: 새 남의 메시지는 안 읽은 것(읽은 시각 그대로, 숫자 1) / 다시 앞으로 오면 읽음', (t) async {
+    final db = await t.runAsync(() => server(n: 3));
+    local()
+      ..setRoom(room, '나')
+      ..setRead(30);
+    final kit = await kitWith(t, db!);
+    await t.pumpWidget(app(kit));
+    await t.pumpAndSettle();
+    await openChat(t);
+    final read = AppPaths(tmp.path).chatRead;
+    expect(read.readAsStringSync(), '30');
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await t.pumpAndSettle();
+    await t.runAsync(() => db.collection('rooms').doc(room).collection('messages').add(
+        {'uid': 'friend', 'name': '친구', 'text': '뒤에서 온 글', 'at': Timestamp.fromMillisecondsSinceEpoch(40)}));
+    await t.pumpAndSettle();
+    expect(read.readAsStringSync(), '30');
+    expect(kit.unread.value, '1');
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await t.pumpAndSettle();
+    expect(read.readAsStringSync(), '40');
+    expect(kit.unread.value, isNull);
+  });
+
   testWidgets('깨진 chat_read.txt → 점·숫자 없음, 파일 그대로 / 채팅 화면을 열면 새 시각으로 덮어쓴다', (t) async {
     final db = await t.runAsync(() => server(n: 3));
     local().setRoom(room, '나');

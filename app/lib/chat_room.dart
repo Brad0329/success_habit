@@ -130,10 +130,16 @@ class ChatKit extends ChangeNotifier {
 
   // ---- 안 읽은 수 ----
 
-  /// 채팅 화면이 열리고 닫힐 때 — 열려 있는 동안은 안 읽은 수를 보이지 않는다(읽고 있다).
+  /// 채팅 화면이 보이지 않는 동안 받은 목록 — 다시 보일 때 읽은 것으로 쓴다([markRead]).
+  List<ChatMessage>? _seenLater;
+
+  /// 채팅 화면이 열리고 닫힐 때 — 보이는 동안은 안 읽은 수를 보이지 않는다(읽고 있다).
+  /// 채팅 화면을 연 채 앱이 뒤로 가면 화면이 [screenClosed]를 부른다(2026-12-18 버그 — 뒤에서도 '읽는 중'이라 위젯 점이 안 켜졌다).
   void screenOpened() {
     _screens++;
     dot?.off();
+    final later = _seenLater;
+    if (later != null) markRead(later);
     _watchUnread();
   }
 
@@ -169,7 +175,13 @@ class ChatKit extends ChangeNotifier {
   }
 
   /// 채팅 화면이 메시지를 받았을 때 — 마지막 메시지 시각을 읽은 시각으로 쓴다.
+  /// 화면이 보이지 않으면(앱이 뒤로 감) 쓰지 않고 두었다가 다시 보일 때 쓴다 — 그동안 온 남의 메시지는 안 읽은 것으로 센다.
   void markRead(List<ChatMessage> messages) {
+    if (_screens == 0) {
+      _seenLater = messages;
+      return;
+    }
+    _seenLater = null;
     final last = messages.map((m) => m.at).whereType<DateTime>().fold<DateTime?>(null, (a, b) => a == null || b.isAfter(a) ? b : a);
     if (last == null) return;
     try {
@@ -280,6 +292,7 @@ class ChatKit extends ChangeNotifier {
       return chatConnectFailedText;
     }
     local.clear();
+    _seenLater = null;
     dot?.off();
     logInfo('채팅: 방을 나감');
     _watchUnread();

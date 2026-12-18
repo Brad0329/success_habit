@@ -29,18 +29,35 @@ class ChatScreen extends StatefulWidget {
   State<ChatScreen> createState() => _ChatScreenState();
 }
 
-class _ChatScreenState extends State<ChatScreen> {
+class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
+  /// 앱이 뒤로 가 화면이 안 보인다 — 그동안은 '읽는 중'이 아니다(안 읽은 수·위젯 점을 센다, 2026-12-18 버그 수정).
+  bool _away = false;
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     // 안 읽은 수(⋯ 메뉴가 듣는다)를 바꾸므로 화면을 짓는 중이 아니라 그 뒤에 알린다.
     scheduleMicrotask(widget.kit.screenOpened);
     unawaited(widget.kit.retry());
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // 알림창을 내리는 정도(inactive)는 아직 보이는 것으로 둔다.
+    if ((state == AppLifecycleState.hidden || state == AppLifecycleState.paused) && !_away) {
+      _away = true;
+      widget.kit.screenClosed();
+    } else if (state == AppLifecycleState.resumed && _away) {
+      _away = false;
+      widget.kit.screenOpened();
+    }
+  }
+
+  @override
   void dispose() {
-    scheduleMicrotask(widget.kit.screenClosed);
+    WidgetsBinding.instance.removeObserver(this);
+    if (!_away) scheduleMicrotask(widget.kit.screenClosed);
     super.dispose();
   }
 
