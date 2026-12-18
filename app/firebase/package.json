@@ -1,0 +1,13 @@
+{
+  "name": "success-habits-firestore-rules-test",
+  "private": true,
+  "description": "F-117 Firestore 보안 규칙 테스트 — Firebase 에뮬레이터에서 node --test로 돈다(저장소 루트에서 부르는 법은 rules.test.mjs 머리말).",
+  "type": "module",
+  "scripts": {
+    "test": "node --test rules.test.mjs"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^5.0.2",
+    "firebase": "^12.19.0"
+  }
+}

@@ -24,6 +24,7 @@ const registry = <String, (int, String, String)>{
   'ai_settings.dart': (1, 'ui', 'F-111 AI 설정 값(settings/*.txt) — 설정 화면만'),
   'alarm_schedule.dart': (1, 'ui', 'F-114 산출물 alarm/weekly.json — 앱만 쓰고 알람 수신기(Kotlin)는 읽기만 한다'),
   'alarm_settings.dart': (1, 'ui', 'F-114 알림 세팅(settings/alarms.json) — 설정의 알림 세팅 화면·오늘 화면 알림켜기만'),
+  'chat_local.dart': (1, 'ui', 'F-117 채팅 폰 쪽 값(settings/chat_room·chat_name·chat_read.txt) — 채팅 화면만. 메시지는 서버(Firestore)에 쓴다(폰 파일 아님)'),
   'log.dart': (1, 'ui', '덧붙이기(append)만 — 줄이 섞일 뿐 내용을 덮지 않는다'),
   'plans.dart': (1, 'ui', 'F-016 계획 화면·설정 편집 화면만'),
   'sleep_store.dart': (2, 'ui', 'F-116 수면 사본(plans/sleep.json — 앱이 앞에 있을 때 헬스 커넥트에서 읽은 값)·수면 목표(settings/sleep_goal.txt — 설정 화면만). 한 저장소 안에서 읽기는 줄 세워 하나씩'),

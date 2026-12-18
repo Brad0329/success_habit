@@ -1,7 +1,11 @@
-// '성공습관' — 계획 달력 전용 앱. 화면은 계획(맨 밑)·설정·도움말이다.
+// '성공습관' — 계획 달력 전용 앱. 화면은 계획(맨 밑)·채팅(F-117)·설정·도움말이다.
 // 수집·목록·공유(채록 기능)는 2026-11-21에 다른 저장소(M채록, `chaerok_phone`)로 갈라졌다 — 여기에는 소스가 없다.
+import 'dart:async';
 import 'dart:io';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 
 import 'ai_comments.dart';
@@ -9,6 +13,9 @@ import 'ai_settings.dart';
 import 'alarm_settings.dart';
 import 'app_menu.dart';
 import 'app_paths.dart';
+import 'chat_local.dart';
+import 'chat_room.dart';
+import 'chat_screen.dart';
 import 'gemini.dart';
 import 'help_screen.dart';
 import 'log.dart';
@@ -57,11 +64,27 @@ Future<void> main() async {
   // F-116 수면 — 사본 plans/sleep.json·목표 settings/sleep_goal.txt. 앱 시작·다시 앞으로 올 때 헬스 커넥트에서 최근 35일을 읽는다
   // (기다리지 않는다 — 읽는 동안에도 저장된 사본으로 화면을 띄운다).
   final sleep = SleepStore(paths.sleep, paths.sleepGoal)..start();
-  runApp(ChaerokApp(plans: plans, ai: ai, alarms: alarms, timers: timers, sleep: sleep));
+  // F-117 친구 채팅 — 폰 쪽 값은 settings/chat_*.txt, 메시지는 사용자의 Firebase. Firebase는 계획 화면을 띄운 뒤 초기화한다
+  // (실패해도 계획 기능은 그대로 — 로그 1줄, 채팅 화면만 "연결하지 못했습니다").
+  final chat = ChatKit(ChatLocal(roomFile: paths.chatRoom, nameFile: paths.chatName, readFile: paths.chatRead));
+  runApp(ChaerokApp(plans: plans, ai: ai, alarms: alarms, timers: timers, sleep: sleep, chat: chat));
+  unawaited(_connectChat(chat));
+}
+
+/// 안드로이드는 `google-services.json`(gradle 플러그인이 앱에 넣는다)에서 설정을 읽는다 — `firebase_options.dart`를 두지 않는다.
+Future<void> _connectChat(ChatKit chat) async {
+  try {
+    await Firebase.initializeApp();
+  } on Object catch (e, st) {
+    logError('Firebase 초기화 실패 — 채팅만 안 됨, 계획 기능은 그대로', e, st);
+    chat.unavailable();
+    return;
+  }
+  await chat.connect(FirebaseFirestore.instance, FirebaseAuth.instance);
 }
 
 class ChaerokApp extends StatelessWidget {
-  const ChaerokApp({super.key, required this.plans, this.ai, this.alarms, this.timers, this.sleep});
+  const ChaerokApp({super.key, required this.plans, this.ai, this.alarms, this.timers, this.sleep, this.chat});
 
   /// F-016 계획 — 첫 화면이자 설정 화면의 내용.
   final PlanStore plans;
@@ -78,6 +101,9 @@ class ChaerokApp extends StatelessWidget {
   /// F-116 수면(main이 늘 넣는다 — null이면 '수면' 묶음·달력 수면 글이 없다).
   final SleepStore? sleep;
 
+  /// F-117 친구 채팅(main이 늘 넣는다 — null이면 ⋯ 메뉴에 '채팅'이 없다).
+  final ChatKit? chat;
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
@@ -88,6 +114,8 @@ class ChaerokApp extends StatelessWidget {
       builder: (ctx, child) => AppNav(
         // 맨 밑 화면이 계획이라 메뉴의 '계획'은 위를 걷어내고 내려간다(같은 화면을 둘 만들지 않는다).
         openPlan: (c) => Navigator.of(c).popUntil((r) => r.isFirst),
+        openChat: chat == null ? null : (c) => _push(c, ChatScreen(kit: chat!)),
+        chatUnread: chat?.unread,
         openSettings: (c) => _push(c, SettingsScreen(plans: plans, ai: ai?.settings, alarms: alarms, timers: timers, sleep: sleep)),
         openHelp: (c) => _push(c, const HelpScreen()),
         child: guardTextScale(ctx, child),

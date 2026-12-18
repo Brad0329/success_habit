@@ -43,3 +43,7 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# F-117 Firestore 규칙 테스트(app/firebase) — npm 설치물과 에뮬레이터 로그
+/firebase/node_modules/
+/firebase/*-debug.log

@@ -34,6 +34,13 @@ void main() {
     expect(sleepGoalFileName, 'sleep_goal.txt');
     expect(const AppPaths('/f').sleep.path, '/f/plans/sleep.json');
     expect(const AppPaths('/f').sleepGoal.path, '/f/settings/sleep_goal.txt');
+    // F-117 (SCHEMA 변경 이력 2026-12-17)
+    expect(chatRoomFileName, 'chat_room.txt');
+    expect(chatNameFileName, 'chat_name.txt');
+    expect(chatReadFileName, 'chat_read.txt');
+    expect(const AppPaths('/f').chatRoom.path, '/f/settings/chat_room.txt');
+    expect(const AppPaths('/f').chatName.path, '/f/settings/chat_name.txt');
+    expect(const AppPaths('/f').chatRead.path, '/f/settings/chat_read.txt');
   });
 
   test('저장 파일 이름은 app_paths.dart에서만 적는다(Phase 007 B10 — 다른 파일이 조합하면 여기 고정이 안 걸린다)', () {
@@ -45,7 +52,7 @@ void main() {
         if (literal.hasMatch(line)) hits.add('${f.uri.pathSegments.last}:${k + 1}');
       }
     }
-    expect(hits.length, 14, reason: '$hits');
+    expect(hits.length, 17, reason: '$hits');
     expect(hits.every((h) => h.startsWith('app_paths.dart:')), isTrue, reason: '$hits');
   });
 }

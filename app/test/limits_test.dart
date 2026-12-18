@@ -27,6 +27,11 @@ const boundaryTested = {
   'sleep.dart:maxSleepGoal': 'sleep_store_test F-116 — 600분 저장·든 파일 읽힘 / 630분 저장 거부·든 파일은 깨진 값(아래쪽 240 / 210도 같은 테스트)',
   'sleep.dart:maxSleepMinutes': 'sleep_store_test F-116 — 1440분 든 파일 읽힘 / 1441분 든 파일은 깨진 파일 · sleep_test 하루 합이 1440을 넘으면 1440으로 자름',
   'sleep.dart:_maxOffsetSeconds': 'sleep_test F-116 — 끝 오프셋 ±64800초 세션은 읽힘 / 64801초는 형식이 틀린 세션',
+  'chat.dart:maxInviteCodeChars': 'chat_test F-117 — 8자면 코드 / 9자면 아님(7자도 아님 — 들어가기 칸 테스트)',
+  'chat.dart:maxChatNameChars': 'chat_test F-117 — 닉네임 12자면 됨 / 13자면 거부',
+  'chat.dart:maxChatMessageChars': 'chat_test F-117 — 500자면 감 / 501자면 거부 · chat_screen_test 501자를 넣으면 입력칸이 500자에서 막음',
+  'chat.dart:chatPageLimit': 'chat_room_test·chat_screen_test F-117 — 100개면 더 없음 / 150개면 100개 + 50개 더 있음(99개도 더 없음)',
+  'chat.dart:maxUnreadCount': 'chat_test F-117 — 받은 99개면 99 / 100개면 99+ · chat_room_test 120개면 99+',
   'gemini.dart:geminiTimeLimit': 'ai_day_comment_test F-112 — 60초 직전엔 기다림 / 60초면 연결 실패',
 };
 

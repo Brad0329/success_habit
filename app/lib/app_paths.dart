@@ -31,6 +31,12 @@ const sleepFileName = 'sleep.json';
 /// [AppPaths.settings] 안의 수면 목표(사용자 설정, F-116 — 값 하나에 파일 하나, 분 한 줄).
 const sleepGoalFileName = 'sleep_goal.txt';
 
+/// [AppPaths.settings] 안의 F-117 친구 채팅 값(사용자 설정 — SCHEMA 변경 이력 2026-12-17, 값 하나에 파일 하나).
+/// 방 초대 코드 · 닉네임 · 마지막으로 읽은 메시지의 서버 시각(밀리초). 방 나가기 때 셋 다 지운다.
+const chatRoomFileName = 'chat_room.txt';
+const chatNameFileName = 'chat_name.txt';
+const chatReadFileName = 'chat_read.txt';
+
 /// files 폴더의 앱 로그(산출물 — 1MB 넘으면 `.1`로 밀어 둔다).
 const logFileName = 'chaerok.log';
 
@@ -66,6 +72,15 @@ class AppPaths {
 
   /// F-116 수면 목표([sleepGoalFileName]) — 분 한 줄.
   File get sleepGoal => File('$root/settings/$sleepGoalFileName');
+
+  /// F-117 채팅 방 코드([chatRoomFileName]).
+  File get chatRoom => File('$root/settings/$chatRoomFileName');
+
+  /// F-117 채팅 닉네임([chatNameFileName]).
+  File get chatName => File('$root/settings/$chatNameFileName');
+
+  /// F-117 채팅 읽은 시각([chatReadFileName]).
+  File get chatRead => File('$root/settings/$chatReadFileName');
 
   /// F-102 홈 화면 위젯 요약(산출물). 위젯(Kotlin `PlanWidget`)이 같은 이름을 읽는다.
   File get widgetSummary => File('$root/widget/today.json');

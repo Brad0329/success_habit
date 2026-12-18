@@ -29,3 +29,6 @@ build/
 *.keystore
 key.properties
 local.properties
+
+# F-117 Firestore 에뮬레이터 로그(규칙 테스트를 저장소 루트에서 부르면 여기 생긴다 — app/firebase/rules.test.mjs)
+firestore-debug.log

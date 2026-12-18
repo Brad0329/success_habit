@@ -20,6 +20,7 @@
 - **계획·하루 평가** = 파일 2개. 다른 것과 관계 없음.
 - **하루 AI 코멘트**(F-112) = `plans/ai_comments.json` — 날짜 키로만 하루 평가와 이어지고 따로 파일. **설정 값**(F-111) = `settings/`, 값 하나에 파일 하나. **알림 설정**(F-114) = `settings/alarms.json` 하나(묶음 목록이라 JSON).
 - **수면**(F-116) = `plans/sleep.json`(깬 날 → 총 수면 분, 헬스 커넥트 사본) — 날짜 키로만 달력과 이어지고 계획·평가와 관계 없음. **수면 목표** = `settings/sleep_goal.txt`(값 하나에 파일 하나).
+- **친구 채팅**(F-117) = 폰에는 `settings/chat_room.txt`·`chat_name.txt`·`chat_read.txt`(방 코드·닉네임·읽은 시각, 값 하나에 파일 하나)뿐 — 계획·평가·수면과 관계 없음. 메시지·방·member는 사용자의 Firebase Firestore(`rooms/{코드}`·`members/{uid}`·`messages/{id}` — 변경 이력 2026-12-17, 규칙 `app/firebase/firestore.rules`).
 
 ## 도메인별 설계 결정
 
@@ -32,6 +33,7 @@ filesDir/
   settings/*.txt                   ← 사용자 설정(F-111 — gemini_api_key·settings_password·ai_prompt_day·ai_prompt_period, F-116 sleep_goal(수면 목표 분), 값 하나에 파일 하나)
   settings/alarms.json             ← 사용자 설정(F-114 알림 전체 켜기 + 묶음 목록)
   settings/timers.json             ← 사용자 설정(F-115 타이머 목록 — 초)
+  settings/chat_room.txt, chat_name.txt, chat_read.txt ← 사용자 설정(F-117 채팅 방 코드·닉네임·읽은 시각(밀리초) — 방 나가기 때 셋 다 지움)
   chaerok.log, chaerok.log.1       ← 산출물(로그)
   alarm/weekly.json                ← 산출물(F-114 한 주의 울릴 시각 — 알림 묶음에서 다시 만든다, 지워도 된다)
   timer/running.json               ← 산출물(F-115 도는 타이머 — Kotlin만 읽고 씀, 지우면 도는 표시만 사라진다)
