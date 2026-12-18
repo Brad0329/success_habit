@@ -25,6 +25,7 @@ import java.util.Locale
  * 여기서는 읽어 그리기만 한다 — 계획 규칙을 다시 구현하지 않는다. 하는 판단은 날짜(요약한 날이 오늘·어제인가, 날짜 글)와 자리(몇 줄 들어가나)뿐.
  * 크기를 바꾸면 모양이 바뀐다(Android 12 이상, 폭 [LARGE_WIDTH] 미만이면 작은 모양). 11 이하는 큰 모양만.
  * 큰 모양 아래 칸은 남은 높이만큼 줄을 채운다. 누르면 앱의 오늘 목록이 열린다. 자정에 다시 그리도록 정확하지 않은 알람 하나(권한 없음 — 몇 분 늦을 수 있다).
+ * F-118: 앱(Dart `chat_dot.dart`)이 `files/widget/chat_dot.txt`를 두면 오른쪽 위에 빨간 점 — 여기서는 있는지만 본다(쓰지 않는다).
  */
 class PlanWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
@@ -58,17 +59,31 @@ class PlanWidget : AppWidgetProvider() {
 
         private fun draw(context: Context, manager: AppWidgetManager, id: Int) {
             val s = read(context)
+            val showDot = chatDot(context)
             val options = manager.getAppWidgetOptions(id)
             val views = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 // 홈 화면이 알려 준 실제 크기마다 하나씩(접음·펼침·가로). 안 알려 주는 홈 화면이면 기본 크기 둘.
                 @Suppress("DEPRECATION")
                 val sizes = options.getParcelableArrayList<SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES)
                 val use = if (sizes.isNullOrEmpty()) listOf(SizeF(110f, 110f), SizeF(LARGE_WIDTH, 110f)) else sizes
-                RemoteViews(use.associateWith { if (it.width < LARGE_WIDTH) small(context, s) else large(context, s, it.height) })
+                RemoteViews(use.associateWith { (if (it.width < LARGE_WIDTH) small(context, s) else large(context, s, it.height)).dot(showDot) })
             } else {
-                large(context, s, options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110).toFloat())
+                large(context, s, options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110).toFloat()).dot(showDot)
             }
             manager.updateAppWidget(id, views)
+        }
+
+        /** F-118 채팅 새 메시지 점 — 파일이 있으면 점. 못 보면(권한·입출력 오류) 점 없음으로 그린다. */
+        private fun chatDot(context: Context): Boolean = try {
+            File(context.filesDir, "widget/chat_dot.txt").exists()
+        } catch (e: Exception) {
+            Log.e(TAG, "채팅 점 파일을 보지 못함 — 점 없이 그린다", e)
+            false
+        }
+
+        private fun RemoteViews.dot(on: Boolean): RemoteViews {
+            setViewVisibility(R.id.chat_dot, if (on) View.VISIBLE else View.GONE)
+            return this
         }
 
         /** 요약 파일. 없거나 깨졌으면 null(빈 모양 — 앱을 열면 다시 쓴다). */

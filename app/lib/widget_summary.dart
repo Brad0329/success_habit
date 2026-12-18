@@ -69,7 +69,7 @@ Map<String, Object?>? _part((int, int)? sum) {
 
 /// 저장소가 알릴 때·앱이 다시 앞으로 올 때 요약을 다시 쓰고 위젯을 다시 그리게 한다. 같은 내용이면 쓰기 0.
 class WidgetSync with WidgetsBindingObserver {
-  WidgetSync(this.store, this.file, {this.now = DateTime.now, this.refresh = _refreshWidget});
+  WidgetSync(this.store, this.file, {this.now = DateTime.now, this.refresh = refreshWidget});
 
   final PlanStore store;
   final File file;
@@ -117,7 +117,8 @@ class WidgetSync with WidgetsBindingObserver {
   }
 }
 
-Future<void> _refreshWidget() async {
+/// 위젯 다시 그리기(안드로이드 채널 `refreshWidget`) — 위젯 요약([WidgetSync])·F-118 채팅 점(`ChatDot`)이 함께 쓴다.
+Future<void> refreshWidget() async {
   try {
     await const MethodChannel('chaerok/app').invokeMethod<void>('refreshWidget');
   } on MissingPluginException catch (e, st) {

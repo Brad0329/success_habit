@@ -11,6 +11,8 @@
 /// `memberCount`(2026-12-18 F-117 바뀜) = members 문서 수 — 만들기 1, 들어가기 +1·나가기 −1을 member 문서 쓰기와 한 batch로.
 /// 마지막 사람(서버의 수가 1)이 나가면 메시지를 [_deleteBatch]개씩 지운 뒤 마지막 batch에서 내 member 문서 + 방 문서를 지운다.
 /// 규칙(`app/firebase/firestore.rules`)이 같은 것을 서버에서 다시 지킨다.
+///
+/// F-118 위젯 빨간 점([ChatDot]): 안 읽은 수 세기가 남의 새 메시지를 1개 이상 보면 켜고, 채팅 화면을 열 때·방을 나갈 때 끈다.
 library;
 
 import 'dart:async';
@@ -21,6 +23,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 
 import 'chat.dart';
+import 'chat_dot.dart';
 import 'chat_local.dart';
 import 'log.dart';
 
@@ -62,10 +65,13 @@ class ChatPage {
 }
 
 class ChatKit extends ChangeNotifier {
-  ChatKit(this.local, {Random? random}) : _random = random ?? Random.secure();
+  ChatKit(this.local, {Random? random, this.dot}) : _random = random ?? Random.secure();
 
   final ChatLocal local;
   final Random _random;
+
+  /// F-118 위젯 빨간 점 — null이면 점을 다루지 않는다(테스트).
+  final ChatDot? dot;
 
   FirebaseFirestore? _db;
   FirebaseAuth? _auth;
@@ -127,6 +133,7 @@ class ChatKit extends ChangeNotifier {
   /// 채팅 화면이 열리고 닫힐 때 — 열려 있는 동안은 안 읽은 수를 보이지 않는다(읽고 있다).
   void screenOpened() {
     _screens++;
+    dot?.off();
     _watchUnread();
   }
 
@@ -154,6 +161,7 @@ class ChatKit extends ChangeNotifier {
         .listen((s) {
       final others = s.docs.where((d) => d.data()['uid'] != uid).length;
       unread.value = unreadLabel(others, s.docs.length);
+      if (others > 0) dot?.on();
     }, onError: (Object e) {
       unread.value = null;
       logError('채팅: 안 읽은 수 받기 실패 — 숫자를 보이지 않음${_errKind(e)}');
@@ -272,6 +280,7 @@ class ChatKit extends ChangeNotifier {
       return chatConnectFailedText;
     }
     local.clear();
+    dot?.off();
     logInfo('채팅: 방을 나감');
     _watchUnread();
     notifyListeners();

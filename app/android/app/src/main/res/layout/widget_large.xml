@@ -1,10 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- F-102 큰 위젯 — 글은 PlanWidget.kt가 채운다. 위쪽 높이를 바꾸면 PlanWidget.rowsFor의 수도 함께. -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- 바깥 틀(FrameLayout)은 F-118 채팅 점을 모서리에 얹으려고 — 안쪽 LinearLayout이 전과 같은 모양. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_background"
+    android:background="@drawable/widget_background">
+
+<LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
     android:orientation="vertical"
     android:padding="14dp">
 
@@ -155,3 +160,15 @@
             android:textSize="12sp" />
     </LinearLayout>
 </LinearLayout>
+
+    <!-- F-118 채팅 새 메시지 — 오른쪽 위 빨간 점(지름 8dp). PlanWidget.kt가 widget/chat_dot.txt가 있을 때만 보인다. -->
+    <ImageView
+        android:id="@+id/chat_dot"
+        android:layout_width="8dp"
+        android:layout_height="8dp"
+        android:layout_gravity="top|end"
+        android:layout_margin="10dp"
+        android:importantForAccessibility="no"
+        android:src="@drawable/widget_chat_dot"
+        android:visibility="gone" />
+</FrameLayout>

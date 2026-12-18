@@ -13,6 +13,7 @@ import 'ai_settings.dart';
 import 'alarm_settings.dart';
 import 'app_menu.dart';
 import 'app_paths.dart';
+import 'chat_dot.dart';
 import 'chat_local.dart';
 import 'chat_room.dart';
 import 'chat_screen.dart';
@@ -66,7 +67,8 @@ Future<void> main() async {
   final sleep = SleepStore(paths.sleep, paths.sleepGoal)..start();
   // F-117 친구 채팅 — 폰 쪽 값은 settings/chat_*.txt, 메시지는 사용자의 Firebase. Firebase는 계획 화면을 띄운 뒤 초기화한다
   // (실패해도 계획 기능은 그대로 — 로그 1줄, 채팅 화면만 "연결하지 못했습니다").
-  final chat = ChatKit(ChatLocal(roomFile: paths.chatRoom, nameFile: paths.chatName, readFile: paths.chatRead));
+  // F-118 위젯 빨간 점 — 산출물 widget/chat_dot.txt(앱이 살아 있을 때만 켜고 끈다).
+  final chat = ChatKit(ChatLocal(roomFile: paths.chatRoom, nameFile: paths.chatName, readFile: paths.chatRead), dot: ChatDot(paths.chatDot, refresh: refreshWidget));
   runApp(ChaerokApp(plans: plans, ai: ai, alarms: alarms, timers: timers, sleep: sleep, chat: chat));
   unawaited(_connectChat(chat));
 }

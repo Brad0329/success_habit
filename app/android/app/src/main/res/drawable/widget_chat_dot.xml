@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- F-118 위젯 채팅 새 메시지 점 — 빨간 원. 색은 values/colors.xml의 widget_chat_dot 하나(다크 모드도 같은 빨강 — values-night에 두지 않는다). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+    <solid android:color="@color/widget_chat_dot" />
+    <size android:width="8dp" android:height="8dp" />
+</shape>

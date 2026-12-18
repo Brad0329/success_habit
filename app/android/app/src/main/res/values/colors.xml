@@ -9,4 +9,6 @@
     <color name="widget_accent">#2E6A55</color>
     <color name="widget_track">#E3E9E1</color>
     <color name="widget_warn">#C0433A</color>
+    <!-- F-118 채팅 새 메시지 점 — 라이트·다크 같은 빨강(values-night에 두지 않는다) -->
+    <color name="widget_chat_dot">#E53935</color>
 </resources>

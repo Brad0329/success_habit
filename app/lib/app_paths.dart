@@ -84,4 +84,7 @@ class AppPaths {
 
   /// F-102 홈 화면 위젯 요약(산출물). 위젯(Kotlin `PlanWidget`)이 같은 이름을 읽는다.
   File get widgetSummary => File('$root/widget/today.json');
+
+  /// F-118 위젯 빨간 점(산출물 — 있으면 점, 내용은 켠 시각 밀리초). 앱(`chat_dot.dart`)만 쓰고 지우며 위젯(Kotlin `PlanWidget`)은 있는지만 본다.
+  File get chatDot => File('$root/widget/chat_dot.txt');
 }

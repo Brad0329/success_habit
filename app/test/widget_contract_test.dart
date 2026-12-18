@@ -26,10 +26,12 @@ void main() {
   setUp(() => tmp = Directory.systemTemp.createTempSync('chaerok_widget_contract'));
   tearDown(() => tmp.deleteSync(recursive: true));
 
-  test('위젯이 읽는 파일 위치 = 앱이 쓰는 위치', () {
+  test('위젯이 읽는 파일 위치 = 앱이 쓰는 위치(F-102 요약 · F-118 채팅 점)', () {
     final kt = File('$_kt/PlanWidget.kt').readAsStringSync();
-    final dart = const AppPaths('/f').widgetSummary.path.substring('/f/'.length);
-    expect(RegExp(r'File\(context\.filesDir, "([^"]+)"\)').firstMatch(kt)?.group(1), dart);
+    String rel(File f) => f.path.substring('/f/'.length);
+    const p = AppPaths('/f');
+    final read = [for (final m in RegExp(r'File\(context\.filesDir, "([^"]+)"\)').allMatches(kt)) m.group(1)!];
+    expect(read.toSet(), {rel(p.widgetSummary), rel(p.chatDot)});
   });
 
   test('위젯(Kotlin)이 읽는 JSON 키는 모두 앱(Dart)이 쓰는 키다', () async {
