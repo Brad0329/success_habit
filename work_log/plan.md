@@ -9,13 +9,13 @@
 - 「채록 폰 전용판」(`chaerok_phone`) 저장소에서 2026-11-21에 갈라져 나왔다. 그전 이력(Phase 001~004)은 이 저장소의 git 이력에 그대로 있다.
 
 ## 아키텍처
-- **스택**: Flutter(안드로이드). Dart ^3.9.2 / Flutter 3.35. 플러그인 의존성은 F-117 채팅의 `firebase_core`·`firebase_auth`·`cloud_firestore`뿐(2026-12-18 — 그 밖에 `cupertino_icons`, AI 호출용 `http` — 2026-12-06). 채팅 보안 규칙은 `app/firebase/firestore.rules`(에뮬레이터 테스트, 콘솔에는 사용자가 붙여 넣는다). Kotlin 의존성 `androidx.health.connect:connect-client:1.1.0`·`kotlinx-coroutines-android`(F-116, 2026-12-12), minSdk 26(안드로이드 8 미만 설치 불가).
-- **저장**: 앱 전용 폴더의 `plans/plans.json`·`plans/reviews.json` 두 파일 + AI 코멘트 `plans/ai_comments.json`·설정 `settings/*.txt`(F-111·112)·알림 설정 `settings/alarms.json`(F-114)·타이머 `settings/timers.json`(F-115)·수면 사본 `plans/sleep.json`·수면 목표 `settings/sleep_goal.txt`(F-116, 데이터베이스 없음). 형식은 docs/SCHEMA.md.
+- **스택**: Flutter(안드로이드). Dart ^3.9.2 / Flutter 3.35. 플러그인 의존성은 F-117 채팅의 `firebase_core`·`firebase_auth`·`cloud_firestore`뿐(2026-12-18 — 그 밖에 `cupertino_icons`. AI 호출용 `http`는 2026-12-18 AI 폐기로 뺌). 채팅 보안 규칙은 `app/firebase/firestore.rules`(에뮬레이터 테스트, 콘솔에는 사용자가 붙여 넣는다). Kotlin 의존성 `androidx.health.connect:connect-client:1.1.0`·`kotlinx-coroutines-android`(F-116, 2026-12-12), minSdk 26(안드로이드 8 미만 설치 불가).
+- **저장**: 앱 전용 폴더의 `plans/plans.json`·`plans/reviews.json` 두 파일 + 알림 설정 `settings/alarms.json`(F-114)·타이머 `settings/timers.json`(F-115)·수면 사본 `plans/sleep.json`·수면 목표 `settings/sleep_goal.txt`(F-116)·채팅 `settings/chat_*.txt`(F-117)(데이터베이스 없음 — 옛 AI 파일은 읽지 않음, 2026-12-18). 형식은 docs/SCHEMA.md.
   백업·내보내기·로그인이 없다. 폰 밖 데이터는 F-117 친구 채팅의 메시지·닉네임뿐(사용자의 Firebase Firestore, 익명 계정 — 2026-12-17).
 - **실행 주체**: 메인 화면 엔진 + 홈 화면 위젯(F-102 `PlanWidget.kt`, 2026-11-26) + 알람 수신기(F-114 `AlarmReceiver.kt`, 2026-12-07). 위젯은 `widget/today.json`, 수신기는 `alarm/weekly.json`(울릴 시각 — Dart가 계산)을 읽기만 한다(계산은 Dart 하나).
-  Kotlin 쪽 채널 `chaerok/app` = files 폴더 경로 · 위젯 다시 그리기 · 링크 열기 · AI 코멘트 공유(`shareTargets`·`shareText`) · 알림 다시 걸기·권한(`scheduleAlarm` 등, F-114) · 타이머(`startTimer`·`cancelTimer`·`timerState`, F-115) · 수면 읽기(`sleepStatus`·`requestSleepPermission`·`readSleep`, F-116).
+  Kotlin 쪽 채널 `chaerok/app` = files 폴더 경로 · 위젯 다시 그리기 · 링크 열기 · 공유 창(`shareTargets`·`shareText` — F-117 초대 코드, 복사·카카오톡) · 알림 다시 걸기·권한(`scheduleAlarm` 등, F-114) · 타이머(`startTimer`·`cancelTimer`·`timerState`, F-115) · 수면 읽기(`sleepStatus`·`requestSleepPermission`·`readSleep`, F-116).
   그 밖에 F-115 해제 화면 `TimerAlarmActivity`, F-116 개인정보 안내 Activity(고정 글 — 헬스 커넥트 권한 창이 요구).
-- **외부 연동**: 통신은 Firebase(F-117 채팅 — 2026-12-17 전제 개정)와 Gemini API(F-112·113 — 사용자 키, 버튼을 누를 때만, `gemini.dart` 한 곳). 폰 안 연동은 헬스 커넥트 수면 읽기(F-116 — 앱이 앞에 있을 때만, 쓰기·백그라운드 없음).
+- **외부 연동**: 통신은 Firebase(F-117 채팅 — 2026-12-17 전제 개정)뿐(Gemini API는 2026-12-18 AI 폐기로 뺌). 폰 안 연동은 헬스 커넥트 수면 읽기(F-116 — 앱이 앞에 있을 때만, 쓰기·백그라운드 없음).
   매니페스트 권한은 INTERNET + 알림 표시·정확한 시각 알람·재부팅 수신(F-114) + 전체 화면 알림(F-115) + `health.READ_SLEEP`(F-116) + `<queries>` ACTION_SEND·`com.google.android.apps.healthdata`.
 
 ## Phase 체크리스트
