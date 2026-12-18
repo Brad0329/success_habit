@@ -1,12 +1,16 @@
 /// F-117 친구 채팅 — Firebase(익명 로그인 + Firestore)와 폰 쪽 값([ChatLocal])을 묶는다.
 ///
-/// 서버 데이터(docs/SCHEMA.md 변경 이력 2026-12-17): `rooms/{코드}` `{createdAt, createdBy}` ·
+/// 서버 데이터(docs/SCHEMA.md 변경 이력 2026-12-17·18): `rooms/{코드}` `{createdAt, createdBy, memberCount}` ·
 /// `rooms/{코드}/members/{uid}` `{name, joinedAt}` · `rooms/{코드}/messages/{id}` `{uid, name, text, at}`.
 /// **서버로 가는 값은 닉네임·메시지 글·uid·시각뿐이다** — 이 파일은 계획·평가·수면 저장소를 읽지 않는다(`chat_test` 소스 훑기).
 ///
 /// Firebase는 앱 시작 때 계획 화면을 띄운 뒤 `main.dart`가 초기화해 [connect]에 넘긴다. 실패하면 [unavailable] —
 /// 채팅 화면만 "연결하지 못했습니다", 계획 기능은 그대로. 테스트는 가짜 Firestore·Auth를 [connect]에 넣는다.
 /// 로그에는 메시지 글·닉네임·코드를 쓰지 않는다(건수·상태만).
+///
+/// `memberCount`(2026-12-18 F-117 바뀜) = members 문서 수 — 만들기 1, 들어가기 +1·나가기 −1을 member 문서 쓰기와 한 batch로.
+/// 마지막 사람(서버의 수가 1)이 나가면 메시지를 [_deleteBatch]개씩 지운 뒤 마지막 batch에서 내 member 문서 + 방 문서를 지운다.
+/// 규칙(`app/firebase/firestore.rules`)이 같은 것을 서버에서 다시 지킨다.
 library;
 
 import 'dart:async';
@@ -25,6 +29,9 @@ String _errKind(Object e) => e is FirebaseException ? ' — ${e.plugin}/${e.code
 
 const chatConnectFailedText = '연결하지 못했습니다';
 const roomNotFoundText = '방을 찾지 못했습니다';
+
+/// 마지막 사람이 나갈 때 메시지를 한 번에 지우는 수 — Firestore batch 한 번의 쓰기 상한.
+const _deleteBatch = 500;
 
 enum ChatStatus { connecting, failed, ready }
 
@@ -177,8 +184,12 @@ class ChatKit extends ChangeNotifier {
       for (var n = 0; n < 3; n++) {
         final code = newInviteCode(_random);
         if ((await _roomRef(code).get()).exists) continue;
-        await _roomRef(code).set({'createdAt': FieldValue.serverTimestamp(), 'createdBy': uid});
-        await _join(code, name);
+        // 방 문서(memberCount 1) + 내 member 문서를 한 batch로 — 규칙이 둘이 함께일 때만 받는다.
+        final batch = _db!.batch()
+          ..set(_roomRef(code), {'createdAt': FieldValue.serverTimestamp(), 'createdBy': uid, 'memberCount': 1})
+          ..set(_members(code).doc(uid), _member(name));
+        await batch.commit();
+        _entered(code, name);
         logInfo('채팅: 방을 만듦');
         return null;
       }
@@ -202,7 +213,12 @@ class ChatKit extends ChangeNotifier {
         logInfo('채팅: 들어가기 — 그 코드의 방이 없음');
         return roomNotFoundText;
       }
-      await _join(code, name);
+      // 내 member 문서 + memberCount +1을 한 batch로.
+      final batch = _db!.batch()
+        ..set(_members(code).doc(uid), _member(name))
+        ..update(_roomRef(code), {'memberCount': FieldValue.increment(1)});
+      await batch.commit();
+      _entered(code, name);
       logInfo('채팅: 방에 들어감');
       return null;
     } on Object catch (e) {
@@ -211,8 +227,9 @@ class ChatKit extends ChangeNotifier {
     }
   }
 
-  Future<void> _join(String code, String name) async {
-    await _members(code).doc(uid).set({'name': name, 'joinedAt': FieldValue.serverTimestamp()});
+  Map<String, Object?> _member(String name) => {'name': name, 'joinedAt': FieldValue.serverTimestamp()};
+
+  void _entered(String code, String name) {
     local.setRoom(code, name);
     _watchUnread();
     notifyListeners();
@@ -233,19 +250,67 @@ class ChatKit extends ChangeNotifier {
     return null;
   }
 
-  /// 방 나가기 — 내 member 문서와 `settings/chat_*.txt` 셋을 지운다. 내가 보낸 메시지는 방에 남는다.
-  void leave() {
+  /// 방 나가기 — 실패면 화면에 보일 글, 됐으면 null. **서버를 기다린다**(남은 사람 수를 서버에서 읽어야 한다).
+  /// 남은 사람이 2명 이상이면 내 member 문서 + memberCount −1, 나 하나면 메시지·member·방을 모두 지운다.
+  /// 서버가 끝난 뒤에만 `settings/chat_*.txt` 셋을 지운다 — 실패(인터넷 없음·거부)면 폰 파일·방 그대로.
+  Future<String?> leave() async {
     final room = local.room;
-    if (room == null) return;
-    if (uid != null && _db != null) {
-      unawaited(_members(room).doc(uid).delete().then((_) {}, onError: (Object e) {
-        logError('채팅: 서버의 내 member 문서 지우기 실패(폰에서는 나감)${_errKind(e)}');
-      }));
+    if (room == null) return null;
+    if (status != ChatStatus.ready || local.broken) return chatConnectFailedText;
+    try {
+      final snap = await _roomRef(room).get(const GetOptions(source: Source.server));
+      if (!snap.exists) {
+        // 방이 서버에 없다(콘솔에서 지운 옛 방 등) — 남길 것이 없으니 폰에서만 나간다.
+        logWarn('채팅: 나가기 — 서버에 방이 없어 폰에서만 나감');
+      } else if (snap.data()?['memberCount'] == 1) {
+        await _leaveLast(room);
+      } else {
+        await _leaveOne(room);
+      }
+    } on Object catch (e) {
+      logError('채팅: 방 나가기 실패 — 폰 파일·방 그대로${_errKind(e)}');
+      return chatConnectFailedText;
     }
     local.clear();
     logInfo('채팅: 방을 나감');
     _watchUnread();
     notifyListeners();
+    return null;
+  }
+
+  /// 남은 사람이 더 있을 때 — 내 member 문서 + memberCount −1을 한 batch로.
+  Future<void> _leaveOne(String room) async {
+    final batch = _db!.batch()
+      ..delete(_members(room).doc(uid))
+      ..update(_roomRef(room), {'memberCount': FieldValue.increment(-1)});
+    await batch.commit();
+  }
+
+  /// 마지막 사람 — 메시지를 [_deleteBatch]개씩 지운 뒤 마지막 batch에서 내 member 문서 + 방 문서
+  /// (Firestore는 문서를 지워도 하위 컬렉션이 남아 메시지를 먼저 지운다). 그 사이 누가 들어와 거부되면 보통 나가기로 다시 한다
+  /// — 이미 지운 메시지는 돌아오지 않는다(2026-12-18 사용자에게 보여 준 가정).
+  Future<void> _leaveLast(String room) async {
+    var deleted = 0;
+    try {
+      while (true) {
+        final page = await _messages(room).limit(_deleteBatch).get(const GetOptions(source: Source.server));
+        if (page.docs.isEmpty) break;
+        final batch = _db!.batch();
+        for (final d in page.docs) {
+          batch.delete(d.reference);
+        }
+        await batch.commit();
+        deleted += page.docs.length;
+      }
+      final last = _db!.batch()
+        ..delete(_members(room).doc(uid))
+        ..delete(_roomRef(room));
+      await last.commit();
+      logInfo('채팅: 마지막 사람이 나가 방을 지움(메시지 $deleted개)');
+    } on Object catch (e) {
+      logWarn('채팅: 방 지우기 거부·실패(메시지 $deleted개 지운 뒤) — 보통 나가기로 다시 함${_errKind(e)}');
+      await _leaveOne(room);
+    }
   }
 
   // ---- 메시지 ----

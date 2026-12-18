@@ -1,5 +1,7 @@
 // F-117 친구 채팅 — 서버 쪽 동작을 가짜 Firestore·Auth로(Firebase를 초기화하지 않는다).
 // 안 읽은 수·처음 받기 100개·방 만들기/들어가기/나가기·보내기. 폰 쪽 값은 실제 settings/chat_*.txt를 읽어 본다.
+// 2026-12-18 F-117 바뀜: memberCount(만들기 1·들어가기 +1·나가기 −1) · 마지막 사람이 나가면 메시지·members·방 문서를 모두 지운다 ·
+// 나가기는 서버를 기다린다(실패면 "연결하지 못했습니다", 폰 파일 그대로).
 import 'dart:io';
 import 'dart:math';
 
@@ -32,6 +34,50 @@ Future<void> put(FakeFirebaseFirestore db, String uid, int ms, [String text = '�
 
 Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 30));
 
+/// batch를 커밋하기 직전에 [beforeCommit]을 부르는 가짜 Firestore — 서버 실패·그 사이 누가 들어오는 경우를 만든다.
+/// [beforeCommit]은 그 batch가 지우는 문서 경로를 받는다(던지면 그 batch는 서버가 거부한 것처럼 실패).
+class FlakyDb extends FakeFirebaseFirestore {
+  Future<void> Function(List<String> deletes)? beforeCommit;
+
+  @override
+  WriteBatch batch() => _Batch(super.batch(), (d) async => beforeCommit?.call(d));
+}
+
+class _Batch implements WriteBatch {
+  _Batch(this.inner, this.before);
+
+  final WriteBatch inner;
+  final Future<void> Function(List<String> deletes) before;
+  final deletes = <String>[];
+
+  @override
+  void set<T>(DocumentReference<T> document, T data, [SetOptions? options]) => inner.set(document, data, options);
+
+  @override
+  void update(DocumentReference document, Map<Object, Object?> data) => inner.update(document, data);
+
+  @override
+  void delete(DocumentReference document) {
+    deletes.add(document.path);
+    inner.delete(document);
+  }
+
+  @override
+  Future<void> commit() async {
+    await before(deletes);
+    await inner.commit();
+  }
+}
+
+FirebaseException denied() => FirebaseException(plugin: 'cloud_firestore', code: 'permission-denied');
+
+/// 서버 방 문서의 memberCount와 members 문서 수.
+Future<(int?, int)> counts(FakeFirebaseFirestore db, String code) async {
+  final r = await db.collection('rooms').doc(code).get();
+  final m = await db.collection('rooms').doc(code).collection('members').get();
+  return (r.data()?['memberCount'] as int?, m.size);
+}
+
 /// 계획 폴더 아래 파일 목록(쓰기 0 확인용).
 List<String> plansFiles(Directory root) {
   final d = Directory('${root.path}/plans');
@@ -46,11 +92,11 @@ void main() {
   });
   tearDown(() => tmp.deleteSync(recursive: true));
 
-  Future<(ChatKit, FakeFirebaseFirestore)> roomKit({int? readMs}) async {
+  Future<(ChatKit, FakeFirebaseFirestore)> roomKit({int? readMs, FakeFirebaseFirestore? server}) async {
     final local = localIn(tmp)..setRoom(room, '나');
     if (readMs != null) local.setRead(readMs);
-    final db = FakeFirebaseFirestore();
-    await db.collection('rooms').doc(room).set({'createdAt': Timestamp.now(), 'createdBy': 'x'});
+    final db = server ?? FakeFirebaseFirestore();
+    await db.collection('rooms').doc(room).set({'createdAt': Timestamp.now(), 'createdBy': 'x', 'memberCount': 1});
     final kit = ChatKit(local);
     addTearDown(kit.dispose);
     return (kit, db);
@@ -155,7 +201,7 @@ void main() {
   });
 
   group('방', () {
-    test('방 만들기: rooms/{코드}{createdAt, createdBy}·members/{uid}{name, joinedAt}, 폰에 코드·닉네임 / plans 쓰기 0', () async {
+    test('방 만들기: rooms/{코드}{createdAt, createdBy, memberCount 1}·members/{uid}{name, joinedAt}, 폰에 코드·닉네임 / plans 쓰기 0', () async {
       final db = FakeFirebaseFirestore();
       final kit = ChatKit(localIn(tmp), random: Random(1));
       addTearDown(kit.dispose);
@@ -164,8 +210,8 @@ void main() {
       final code = kit.local.room!;
       expect(isInviteCode(code), isTrue);
       final r = (await db.collection('rooms').doc(code).get()).data()!;
-      expect(r.keys.toSet(), {'createdAt', 'createdBy'});
-      expect(r['createdBy'], me);
+      expect(r.keys.toSet(), {'createdAt', 'createdBy', 'memberCount'});
+      expect((r['createdBy'], r['memberCount']), (me, 1));
       final m = (await db.collection('rooms').doc(code).collection('members').doc(me).get()).data()!;
       expect(m.keys.toSet(), {'name', 'joinedAt'});
       expect(m['name'], '민수');
@@ -176,7 +222,7 @@ void main() {
 
     test('들어가기: 소문자·공백 코드로 찾는다 / 형식이 틀리면 찾지 않고 "코드를 확인해 주세요" / 없는 방', () async {
       final db = FakeFirebaseFirestore();
-      await db.collection('rooms').doc(room).set({'createdAt': Timestamp.now(), 'createdBy': 'friend'});
+      await db.collection('rooms').doc(room).set({'createdAt': Timestamp.now(), 'createdBy': 'friend', 'memberCount': 1});
       final kit = ChatKit(localIn(tmp));
       addTearDown(kit.dispose);
       await kit.connect(db, signedIn());
@@ -198,18 +244,101 @@ void main() {
       expect(kit.local.room, isNull);
     });
 
-    test('방 나가기: 내 member 문서와 chat_*.txt 셋을 지운다 / 내 메시지는 남는다', () async {
+    test('2명인 방에서 나가기: 내 member 문서와 chat_*.txt 셋을 지운다 / 방·메시지(내 것 포함) 그대로, memberCount 1', () async {
       final (kit, db) = await roomKit(readMs: 10);
-      await db.collection('rooms').doc(room).collection('members').doc(me).set({'name': '나', 'joinedAt': Timestamp.now()});
+      final members = db.collection('rooms').doc(room).collection('members');
+      await members.doc(me).set({'name': '나', 'joinedAt': Timestamp.now()});
+      await members.doc('friend').set({'name': '친구', 'joinedAt': Timestamp.now()});
+      await db.collection('rooms').doc(room).update({'memberCount': 2});
       await put(db, me, 20);
+      await put(db, 'friend', 30);
       await kit.connect(db, signedIn());
-      kit.leave();
-      await settle();
+      expect(await kit.leave(), isNull);
       final p = AppPaths(tmp.path);
       expect([p.chatRoom.existsSync(), p.chatName.existsSync(), p.chatRead.existsSync()], [false, false, false]);
-      expect((await db.collection('rooms').doc(room).collection('members').doc(me).get()).exists, isFalse);
-      expect((await db.collection('rooms').doc(room).collection('messages').get()).size, 1);
+      expect((await members.doc(me).get()).exists, isFalse);
+      expect((await members.doc('friend').get()).exists, isTrue);
+      expect((await db.collection('rooms').doc(room).collection('messages').get()).size, 2);
+      expect(await counts(db, room), (1, 1));
       expect(plansFiles(tmp), isEmpty);
+    });
+
+    test('마지막 사람 나가기: 메시지 650개(batch 둘 이상) → 메시지·members·방 문서 모두 없음, 폰 chat_*.txt 셋 없음', () async {
+      final db = FlakyDb();
+      final (kit, _) = await roomKit(readMs: 10, server: db);
+      await db.collection('rooms').doc(room).collection('members').doc(me).set({'name': '나', 'joinedAt': Timestamp.now()});
+      for (var i = 1; i <= 650; i++) {
+        await put(db, i.isEven ? me : 'friend-gone', i);
+      }
+      final batches = <int>[];
+      db.beforeCommit = (d) async => batches.add(d.length);
+      await kit.connect(db, signedIn());
+      expect(await kit.leave(), isNull);
+      expect(batches, [500, 150, 2], reason: '메시지 500·150개 batch 뒤 마지막 batch에서 member + 방');
+      final r = db.collection('rooms').doc(room);
+      expect((await r.get()).exists, isFalse);
+      expect((await r.collection('messages').get()).size, 0);
+      expect((await r.collection('members').get()).size, 0);
+      final p = AppPaths(tmp.path);
+      expect([p.chatRoom.existsSync(), p.chatName.existsSync(), p.chatRead.existsSync()], [false, false, false]);
+      expect(plansFiles(tmp), isEmpty);
+    });
+
+    test('memberCount = member 문서 수: 만들기 1 → 들어가기 2 → 나가기 1', () async {
+      final db = FakeFirebaseFirestore();
+      final a = ChatKit(localIn(tmp), random: Random(1));
+      addTearDown(a.dispose);
+      await a.connect(db, signedIn());
+      expect(await a.create('민수'), isNull);
+      final code = a.local.room!;
+      expect(await counts(db, code), (1, 1));
+      final other = Directory.systemTemp.createTempSync('chaerok_chat_room_b');
+      addTearDown(() => other.deleteSync(recursive: true));
+      final b = ChatKit(localIn(other));
+      addTearDown(b.dispose);
+      await b.connect(db, signedIn('friend'));
+      expect(await b.join(code, '친구'), isNull);
+      expect(await counts(db, code), (2, 2));
+      expect(await b.leave(), isNull);
+      expect(await counts(db, code), (1, 1));
+    });
+
+    test('나가기 중 서버 실패 → "연결하지 못했습니다", 폰 chat_*.txt 셋 그대로(바이트 같음), 서버 그대로', () async {
+      final db = FlakyDb();
+      final (kit, _) = await roomKit(readMs: 10, server: db);
+      final members = db.collection('rooms').doc(room).collection('members');
+      await members.doc(me).set({'name': '나', 'joinedAt': Timestamp.now()});
+      await members.doc('friend').set({'name': '친구', 'joinedAt': Timestamp.now()});
+      await db.collection('rooms').doc(room).update({'memberCount': 2});
+      await kit.connect(db, signedIn());
+      final p = AppPaths(tmp.path);
+      final before = [for (final f in [p.chatRoom, p.chatName, p.chatRead]) f.readAsBytesSync()];
+      db.beforeCommit = (_) async => throw FirebaseException(plugin: 'cloud_firestore', code: 'unavailable');
+      expect(await kit.leave(), chatConnectFailedText);
+      expect([for (final f in [p.chatRoom, p.chatName, p.chatRead]) f.readAsBytesSync()], before);
+      expect(kit.local.room, room);
+      expect(await counts(db, room), (2, 2));
+    });
+
+    test('마지막 batch 직전에 누가 들어와 거부되면 보통 나가기(−1)로 다시 — 방·새 사람 남음, 나는 나감', () async {
+      final db = FlakyDb();
+      final (kit, _) = await roomKit(readMs: 10, server: db);
+      final r = db.collection('rooms').doc(room);
+      await r.collection('members').doc(me).set({'name': '나', 'joinedAt': Timestamp.now()});
+      await put(db, me, 20);
+      await kit.connect(db, signedIn());
+      db.beforeCommit = (d) async {
+        if (!d.contains(r.path)) return;
+        db.beforeCommit = null;
+        await r.collection('members').doc('late').set({'name': '늦게', 'joinedAt': Timestamp.now()});
+        await r.update({'memberCount': FieldValue.increment(1)});
+        throw denied();
+      };
+      expect(await kit.leave(), isNull);
+      expect((await r.get()).exists, isTrue);
+      expect(await counts(db, room), (1, 1));
+      expect((await r.collection('members').doc('late').get()).exists, isTrue);
+      expect(AppPaths(tmp.path).chatRoom.existsSync(), isFalse);
     });
 
     test('닉네임 바꾸기: 폰·member 문서는 새 이름, 그 뒤 메시지부터 새 이름', () async {

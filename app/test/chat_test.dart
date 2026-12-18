@@ -148,6 +148,6 @@ void main() {
     // 서버에 쓰는 키는 SCHEMA의 것뿐 — 문서 쓰기에 나오는 키 이름을 모은다.
     final src = files.map((f) => f.readAsStringSync()).join('\n');
     final keys = RegExp(r"'(\w+)':\s").allMatches(src).map((m) => m.group(1)!).toSet();
-    expect(keys, {'createdAt', 'createdBy', 'name', 'joinedAt', 'uid', 'text', 'at'});
+    expect(keys, {'createdAt', 'createdBy', 'memberCount', 'name', 'joinedAt', 'uid', 'text', 'at'}); // memberCount: SCHEMA 2026-12-18
   });
 }

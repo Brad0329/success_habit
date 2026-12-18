@@ -254,7 +254,10 @@ class _RoomState extends State<_Room> {
             ],
           ),
         );
-        if (ok == true) kit.leave();
+        if (ok != true) return;
+        // 서버를 기다린다 — 실패면 "연결하지 못했습니다", 방·폰 파일 그대로.
+        final error = await kit.leave();
+        if (error != null && mounted) _snack(context, error);
     }
   }
 

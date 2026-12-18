@@ -1,40 +1,74 @@
 rules_version = '2';
 
-// F-117 친구 채팅 보안 규칙 — 사용자가 Firebase 콘솔(Firestore → 규칙)에 붙여 넣는다. 설계: docs/SCHEMA.md 변경 이력 2026-12-17.
-// 서버 데이터: rooms/{코드} {createdAt, createdBy} · rooms/{코드}/members/{uid} {name, joinedAt} · rooms/{코드}/messages/{id} {uid, name, text, at}
+// F-117 친구 채팅 보안 규칙 — 사용자가 Firebase 콘솔(Firestore → 규칙)에 붙여 넣는다. 설계: docs/SCHEMA.md 변경 이력 2026-12-17·2026-12-18.
+// 서버 데이터: rooms/{코드} {createdAt, createdBy, memberCount} · rooms/{코드}/members/{uid} {name, joinedAt} · rooms/{코드}/messages/{id} {uid, name, text, at}
 // 자동 테스트: app/firebase/rules.test.mjs(에뮬레이터, demo- 프로젝트). 앱의 상한(lib/chat.dart)과 같은 값을 여기서 다시 지킨다.
-// 인원 상한은 두지 않는다(2026-12-17 사용자 "5명을 넘어갈 일은 없다").
+// 인원 상한은 두지 않는다(2026-12-17 사용자 "5명을 넘어갈 일은 없다"). memberCount는 상한이 아니라 "마지막 사람" 확인용(2026-12-18) —
+// member 문서를 만들거나 지우는 batch에서만 ±1로 바뀌어 member 문서 수와 같게 유지된다. 남은 사람이 나 하나(1)일 때만 메시지·방을 지운다.
+// memberCount가 없는 옛 방(2026-12-17~18 시험 방)은 들어가기·나가기가 거부된다 — 콘솔에서 지우고 다시 만든다.
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() {
       return request.auth != null;
     }
 
+    function roomPath(code) {
+      return /databases/$(database)/documents/rooms/$(code);
+    }
+
+    function myMemberPath(code) {
+      return /databases/$(database)/documents/rooms/$(code)/members/$(request.auth.uid);
+    }
+
+    // 요청 전에 내가 member다(같은 batch의 쓰기 전 상태).
     function isMember(code) {
-      return signedIn() && exists(/databases/$(database)/documents/rooms/$(code)/members/$(request.auth.uid));
+      return signedIn() && exists(myMemberPath(code));
     }
 
     function validName(n) {
       return n is string && n.size() >= 1 && n.size() <= 12;
     }
 
+    // 요청 전 방의 사람 수 — 남은 사람이 나 하나인가.
+    function lastOne(code) {
+      return get(roomPath(code)).data.memberCount == 1;
+    }
+
     match /rooms/{code} {
       // 코드를 아는 로그인 사용자만 하나씩 읽는다 — 목록 조회는 거부(남의 방 코드를 훑지 못하게).
       allow get: if signedIn();
       allow list: if false;
+      // 방 만들기 = 방 문서(memberCount 1) + 내 member 문서를 한 batch로.
       allow create: if signedIn()
         && code.matches('^[A-HJKMNP-Z2-9]{8}$')
-        && request.resource.data.keys().hasOnly(['createdAt', 'createdBy'])
-        && request.resource.data.keys().hasAll(['createdAt', 'createdBy'])
+        && request.resource.data.keys().hasOnly(['createdAt', 'createdBy', 'memberCount'])
+        && request.resource.data.keys().hasAll(['createdAt', 'createdBy', 'memberCount'])
         && request.resource.data.createdBy == request.auth.uid
-        && request.resource.data.createdAt == request.time;
-      allow update, delete: if false;
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.memberCount == 1
+        && existsAfter(myMemberPath(code));
+      // memberCount만, 내 member 문서를 만드는 batch에서 +1 / 지우는 batch에서 −1(1 아래로는 안 내려간다 — 마지막 사람은 방을 지운다).
+      allow update: if signedIn()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberCount'])
+        && (
+          (request.resource.data.memberCount == resource.data.memberCount + 1
+            && !exists(myMemberPath(code)) && existsAfter(myMemberPath(code)))
+          || (request.resource.data.memberCount == resource.data.memberCount - 1
+            && request.resource.data.memberCount >= 1
+            && exists(myMemberPath(code)) && !existsAfter(myMemberPath(code)))
+        );
+      // 방 지우기 = 마지막 사람만, 내 member 문서를 같은 batch에서 지울 때.
+      allow delete: if isMember(code)
+        && resource.data.memberCount == 1
+        && !existsAfter(myMemberPath(code));
 
       match /members/{uid} {
         allow read: if isMember(code);
-        // 자기 uid로만, 있는 방에만 만든다.
+        // 자기 uid로만, 있는(또는 같은 batch에서 만드는) 방에만 — memberCount +1과 함께(방을 만드는 batch면 방 만들기 규칙이 1을 본다).
         allow create: if signedIn() && request.auth.uid == uid
-          && exists(/databases/$(database)/documents/rooms/$(code))
+          && existsAfter(roomPath(code))
+          && (!exists(roomPath(code))
+            || getAfter(roomPath(code)).data.memberCount == get(roomPath(code)).data.memberCount + 1)
           && request.resource.data.keys().hasOnly(['name', 'joinedAt'])
           && request.resource.data.keys().hasAll(['name', 'joinedAt'])
           && validName(request.resource.data.name)
@@ -43,7 +77,10 @@ service cloud.firestore {
         allow update: if signedIn() && request.auth.uid == uid
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
           && validName(request.resource.data.name);
-        allow delete: if signedIn() && request.auth.uid == uid;
+        // 나가기 — 자기 문서만, memberCount −1과 함께 또는 방 지우기와 함께.
+        allow delete: if signedIn() && request.auth.uid == uid
+          && (!existsAfter(roomPath(code))
+            || getAfter(roomPath(code)).data.memberCount == get(roomPath(code)).data.memberCount - 1);
       }
 
       match /messages/{id} {
@@ -57,8 +94,9 @@ service cloud.firestore {
           && request.resource.data.text.size() >= 1
           && request.resource.data.text.size() <= 500
           && request.resource.data.at == request.time;
-        // 메시지 고치기·지우기 없음.
-        allow update, delete: if false;
+        // 메시지 고치기 없음. 지우기는 마지막 사람(member이고 남은 사람이 나 하나)이 방을 지울 때만.
+        allow update: if false;
+        allow delete: if isMember(code) && lastOne(code);
       }
     }
   }
