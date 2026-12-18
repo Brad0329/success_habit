@@ -114,6 +114,10 @@
 - <Phase 00N: "A와 B 중 A — B는 …라서 기각" / 외부 제약 / 운영 주의점(재생성 불가 자산·만료되는 것)>
 
 ## 사용자 실테스트 대기
+- [릴리스 APK 1.5.0 (7) — 2026-12-18, 채팅(F-117·F-118) 들어감·AI(F-111~113) 뺌] SHA-256 CE34F2DF…, 52.2MB, resources에 `success-habits-chat` 확인.
+  사용자 요청 이름 `success_habits_chat.apk`로 구글 드라이브 apps에 복사(SHA-256 같음) — `release.py`는 쓰지 않았다(버전 이름으로 복사하고 옛 APK를 지우므로). 옛 `success_habits_ver1.4.0.apk`는 그대로 남김.
+  GitHub 릴리스는 올리지 않음(공개 게시 — 따로 묻는다). 폰에 설치하지 않았다. **F-117 바뀜·F-118 실테스트(위 항목)가 아직 열린 채로 나간 판이다.**
+  - [ ] ① 이 APK를 받은 폰에서 덮어 설치 뒤 쌓인 계획 그대로 / 도움말 맨 끝 '버전 1.5.0 (7)'
 - [AI 폐기(F-111~113) — 2026-12-18, 옛 파일을 더는 읽지 않음(SCHEMA 2026-12-18)] 구현 7d7f0c5 → 합침 eb501b9(전체 370 통과) → 디버그 APK 348F37AB… 빌드. 2026-12-18 계획 폰: 백업 13/13 md5 같음(`success_habit_backup/2026-12-18_191807`, 키 파일은 md5만 폰에서) → 덮어 설치 Success →
   plans·reviews·alarms·timers·chat_room 그대로 + 옛 AI 파일(ai_comments.json·ai_prompt_day.txt·키 파일) 바이트 그대로, crash 0, 채팅 연결됨. 화면 사전 점검(펼친 화면): 계획 화면 그대로.
   계획 폰은 설치 전 백업·md5 대조, 실행 뒤 계획 파일 쓰기 0 + 옛 AI 파일(`ai_comments.json`·`settings/gemini_api_key.txt` 등)이 바이트 그대로인지 본다.
