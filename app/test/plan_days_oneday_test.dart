@@ -96,23 +96,24 @@ void main() {
       expect(titles(s, 11), ['야식', '등산']);
     });
 
-    test('1.3.0이 쓴 칸(합치기 전 + 토를 고른 평일 계획): 토요일에 보류 없이, 휴일엔 기본 보류', () async {
+    test('1.3.0이 쓴 칸(합치기 전 + 토를 고른 평일 계획): 토요일에 보류 없이, 옛 휴일엔 기본 보류', () async {
       writeOldPlans(file, from: '2026-10-05', weekday: ['운동', '독서'], weekendOnly: ['등산']);
       file.writeAsStringSync(file.readAsStringSync().replaceFirst('"title":"독서"', '"title":"독서","days":[3,6]'));
       final s = open();
       expect(titles(s, 10), ['등산', '독서', '운동']);
       expect(s.heldOn(d(10)), {'p1'});
-      await s.toggleHoliday(d(7));
-      expect(s.heldOn(d(7)), {'p1', 'p2'});
+      addOldHolidays(file, ['2026-10-07']);
+      expect(open().heldOn(d(7)), {'p1', 'p2'});
     });
 
-    test('휴일로 지정한 평일: 토·일을 고른 것은 나타나고, 그 요일을 고른 나머지는 기본 보류, 안 고른 것은 없다', () async {
+    test('옛 휴일(holidays만 있는 파일): 토·일을 고른 것은 나타나고, 그 요일을 고른 나머지는 기본 보류, 안 고른 것은 없다', () async {
       final s = await seed();
       await s.saveDays(idOf(s, '운동'), {3}, d(5));
       await s.saveDays(idOf(s, '독서'), {4}, d(5));
-      await s.toggleHoliday(d(7)); // 수
-      expect(titles(s, 7), ['야식', '등산', '운동']);
-      expect(s.heldOn(d(7)), {idOf(s, '운동')});
+      addOldHolidays(file, ['2026-10-07']); // 수
+      final r = open();
+      expect(titles(r, 7), ['야식', '등산', '운동']);
+      expect(r.heldOn(d(7)), {idOf(r, '운동')});
     });
 
     test("DON'T도 요일을 따른다 / 주말에만 넣었던 계획도 어느 요일이든 고른다, 1~7 밖은 거부", () async {

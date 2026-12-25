@@ -465,29 +465,174 @@ void main() {
       expect(open().summary(n(21)), (0, 1));
     });
 
-    test('휴일 지정: 수요일 → 토·일 고른 것 + 나머지 보류, 다시 읽어도 휴일 / 해제 → 평일 목록·체크 다시 / 토·일·나누기 전 날은 거부', () async {
+    test('옛 휴일(holidays만 있는 파일): 수요일 → 토·일 고른 것 + 나머지 보류 / 해제 → 평일 목록·체크 다시 / 다시 지정하면 새 규칙', () async {
       file.writeAsStringSync(oldFile);
       final s = open();
       await s.mergeFromToday(n(16));
       await s.saveItems([for (final i in s.current) (i.id, i.title, i.kind), (null, '등산', PlanKind.doIt)], n(16));
-      expect(await s.saveDays(s.current.last.id, {7}, n(16)), isNull); // 일요일만 골라도 휴일에 나타난다(F-108)
+      expect(await s.saveDays(s.current.last.id, {7}, n(16)), isNull); // 일요일만 골라도 옛 휴일에 나타난다(F-108)
       final run = idOf(s, n(18), '운동');
       expect(await s.toggle(n(18), run, n(18)), isTrue);
-      expect(await s.toggleHoliday(n(18)), isTrue);
+      addOldHolidays(file, ['2026-11-18']);
       final r = open();
       expect(r.isHoliday(n(18)), isTrue);
       expect(titles(r.itemsOn(n(18))), ['등산', '운동', '독서']);
       expect(r.summary(n(18)), (0, 1));
       expect(r.doneOn(n(18)), isEmpty);
+      expect(await r.toggleHold(n(18), run, n(18)), isTrue); // 그날만 풀기도 옛 규칙 그대로
+      expect(open().summary(n(18)), (1, 2));
+      expect(open().restHeldOn(n(18)), {idOf(r, n(18), '독서')});
+      expect(file.readAsStringSync(), isNot(contains('holidays_do_held')), reason: '다른 저장이 옛 휴일을 새 휴일로 바꾸지 않는다');
       expect(await r.toggleHoliday(n(18)), isTrue);
       final back = open();
       expect(back.isHoliday(n(18)), isFalse);
       expect(titles(back.itemsOn(n(18))), ['운동', '독서']);
       expect(back.summary(n(18)), (1, 2));
-      final before = file.readAsStringSync();
-      expect(await back.toggleHoliday(n(21)), isFalse);
-      expect(await back.toggleHoliday(n(13)), isFalse, reason: '11-13은 나누기 전 칸');
-      expect(file.readAsStringSync(), before);
+      expect(await back.toggleHoliday(n(18)), isTrue);
+      final again = open();
+      expect(titles(again.itemsOn(n(18))), ['운동', '독서']);
+      expect(heldTitles(again, n(18)), ['운동', '독서']);
+      expect(again.restHeldOn(n(18)), isEmpty);
+    });
+
+    group('F-031 바뀜 휴일 = DO만 보류(2026-12-25)', () {
+      Map<String, Object?> json() => jsonDecode(file.readAsStringSync()) as Map<String, Object?>;
+
+      /// 11-16(월)부터: 운동(매일)·회의(월~금)·등산(토·일) DO + 야식(매일) DON'T, DON'T 기본 지킴. 오늘 = 18(수).
+      PlanStore at18() => PlanStore(tmp, now: () => n(18));
+      Future<PlanStore> seed() async {
+        final s = at18();
+        await s.adoptDontDefault(n(16));
+        await s.saveItems([
+          for (final t in ['운동', '회의', '등산']) (null, t, PlanKind.doIt),
+          (null, '야식', PlanKind.dont),
+        ], n(16));
+        await s.saveDays(s.current[1].id, {1, 2, 3, 4, 5}, n(16));
+        await s.saveDays(s.current[2].id, {6, 7}, n(16));
+        return s;
+      }
+
+      test("수·토·지난 날·미래: 그 요일 목록 그대로에 DO만 보류, DON'T는 평소대로 / 다시 읽어도 / 해제하면 전의 체크 다시", () async {
+        final s = await seed();
+        final run = idOf(s, n(18), '운동');
+        await s.toggle(n(18), run, n(18));
+        final days = [17, 18, 21, 25]; // 지난 화 · 오늘 수 · 미래 토 · 미래 수
+        final before = {for (final k in days) k: titles(s.itemsOn(n(k)))};
+        for (final k in days) {
+          expect(s.canSetHoliday(n(k)), isTrue);
+          expect(await s.toggleHoliday(n(k)), isTrue);
+        }
+        final r = at18();
+        for (final k in days) {
+          expect(r.isHoliday(n(k)), isTrue, reason: '$k일');
+          expect(titles(r.itemsOn(n(k))), before[k], reason: '$k일');
+          expect(heldTitles(r, n(k)), k == 21 ? ['운동', '등산'] : ['운동', '회의'], reason: '$k일');
+          expect(r.summary(n(k), kind: PlanKind.doIt), (0, 0), reason: '$k일');
+        }
+        expect(r.summary(n(18), kind: PlanKind.dont), (1, 1));
+        expect(json()['holidays'], ['2026-11-17', '2026-11-18', '2026-11-21', '2026-11-25']);
+        expect(json()['holidays_do_held'], json()['holidays']);
+        for (final k in days) {
+          expect(await r.toggleHoliday(n(k)), isTrue);
+        }
+        final back = at18();
+        expect(back.summary(n(18), kind: PlanKind.doIt), (1, 2));
+        expect([for (final k in days) ...back.heldOn(n(k))], isEmpty);
+        expect(json().containsKey('holidays_do_held'), isFalse, reason: '0건이면 키 없음');
+      });
+
+      test('나누기 전 칸도 지정 / 첫 목록 전 날은 거부(쓰기 0) / 당일 계획 DO도 보류', () async {
+        file.writeAsStringSync(oldFile);
+        final s = PlanStore(tmp, now: () => n(14));
+        final before = file.readAsStringSync();
+        expect(await s.toggleHoliday(n(1)), isFalse);
+        expect(file.readAsStringSync(), before);
+        expect(await s.addOneDay(n(14), '병원', PlanKind.doIt, n(14)), isNull);
+        expect(await s.addOneDay(n(14), '군것질', PlanKind.dont, n(14)), isNull);
+        expect(await s.toggleHoliday(n(14)), isTrue);
+        expect(titles(open().itemsOn(n(14))), ['운동', '독서', '병원', '군것질']);
+        expect(heldTitles(open(), n(14)), ['운동', '독서', '병원']);
+      });
+
+      test('길게 눌러 풀면 체크 가능·다시 읽어도 / 다시 누르면 보류·체크 풀림 / 해제 뒤 다시 지정하면 모두 보류에서 시작', () async {
+        final s = await seed();
+        final run = idOf(s, n(18), '운동');
+        await s.toggleHoliday(n(18));
+        expect(await s.toggle(n(18), run, n(18)), isFalse);
+        expect(await s.toggleHold(n(18), run, n(18)), isTrue);
+        expect(await s.toggle(n(18), run, n(18)), isTrue);
+        final r = at18();
+        expect(heldTitles(r, n(18)), ['회의']);
+        expect(r.summary(n(18), kind: PlanKind.doIt), (1, 1));
+        await r.toggleHold(n(18), run, n(18));
+        expect(heldTitles(at18(), n(18)), ['운동', '회의']);
+        expect((json()['done']! as Map).containsKey('2026-11-18'), isFalse);
+        await r.toggleHold(n(18), run, n(18));
+        await r.toggleHoliday(n(18));
+        await r.toggleHoliday(n(18));
+        expect(heldTitles(at18(), n(18)), ['운동', '회의']);
+      });
+
+      test('휴일 지정 전에 직접 보류한 DO도 한 번에 풀린다', () async {
+        final s = await seed();
+        final run = idOf(s, n(18), '운동');
+        await s.toggleHold(n(18), run, n(18));
+        await s.toggleHoliday(n(18));
+        expect(await s.toggleHold(n(18), run, n(18)), isTrue);
+        expect(heldTitles(at18(), n(18)), ['회의']);
+        expect(await s.toggle(n(18), run, n(18)), isTrue);
+      });
+
+      test('지난 주말(합치기 전 칸)에 그날만 풀어 둔 기록은 휴일 지정·해제에도 남는다', () async {
+        final s = await withHike();
+        final run = idOf(s, n(18), '운동');
+        await s.toggleHold(n(21), run, n(21));
+        await s.toggleHoliday(n(21));
+        expect((json()['released']! as Map)['2026-11-21'], [run]);
+        expect(heldTitles(open(), n(21)), ['등산', '독서']);
+        await s.toggleHoliday(n(21));
+        expect(heldTitles(open(), n(21)), ['독서']);
+      });
+
+      test('쓰기 실패: 휴일 지정·해제와 보류 풀기가 모두 되돌려진다', () async {
+        final s = await seed();
+        final run = idOf(s, n(18), '운동');
+        await s.toggleHold(n(18), run, n(18));
+        // 폴더를 지우고 같은 이름의 파일을 두면 쓰기가 실패한다.
+        Future<void> failing(Future<bool> Function() act) async {
+          tmp.deleteSync(recursive: true);
+          File(tmp.path).writeAsStringSync('막음');
+          await expectLater(act(), throwsA(isA<FileSystemException>()));
+          File(tmp.path).deleteSync();
+          tmp.createSync();
+        }
+
+        await failing(() => s.toggleHoliday(n(18)));
+        expect(s.isHoliday(n(18)), isFalse);
+        expect(heldTitles(s, n(18)), ['운동']);
+        await s.toggleHoliday(n(18));
+        await failing(() => s.toggleHold(n(18), run, n(18)));
+        expect(heldTitles(s, n(18)), ['운동', '회의']);
+        await s.toggleHold(n(18), run, n(18));
+        await failing(() => s.toggleHoliday(n(18)));
+        expect(s.isHoliday(n(18)), isTrue);
+        expect(titles(s.itemsOn(n(18))), ['운동', '회의', '야식']);
+        expect(heldTitles(s, n(18)), ['회의']);
+      });
+
+      test('holidays_do_held가 문자열 목록이 아니면 깨진 파일 — 저장 거부, 파일 그대로', () async {
+        await seed();
+        final good = json();
+        for (final bad in <Object>['2026-11-18', [1], ['2026-11-18', null], {'2026-11-18': true}]) {
+          final text = jsonEncode({...good, 'holidays': ['2026-11-18'], 'holidays_do_held': bad});
+          file.writeAsStringSync(text);
+          final s = at18();
+          expect(s.broken, isTrue, reason: '$bad');
+          expect(await s.toggleHoliday(n(18)), isFalse);
+          expect(await s.saveItems([(null, '새것', PlanKind.doIt)], n(18)), isNotNull);
+          expect(file.readAsStringSync(), text);
+        }
+      });
     });
 
     // 2026-11-24 사용자: 평일 DON'T는 주말·휴일에도 보류 없이(SCHEMA `dont_rest_from` — 표시가 없는 파일은 아직 안 넣은 것).

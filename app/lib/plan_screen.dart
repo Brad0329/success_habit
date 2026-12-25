@@ -1,7 +1,7 @@
 /// F-016 계획 화면 — 월 달력 + 고른 날의 체크 목록(목업 ④, 2026-11-08 "이대로"). 채록 첫 화면.
 /// 날짜 칸 = "한 수/전체"(한 만큼 옅은 하늘색 → 다 함 스카이 블루로 진해짐·0은 색 없음, 미래는 표시 없음), 오늘 테두리, 고른 날 진한 테두리.
 /// F-026: 칸 위 = DO(파랑, 진해짐)·아래 = DON'T(빨강, 지킬수록 옅어져 다 지키면 색 없음), 한쪽만 있으면 칸 전체. 목록도 DO 위·DON'T 아래.
-/// F-031: 평일을 눌러 '휴일로 지정'(토·일을 고른 계획이 나타난다, F-108) — 휴일 날짜 숫자는 빨갛게. 그날 기본 보류된 계획은 길게 눌러 그날만 풀기.
+/// F-031: 어느 날이든 '휴일로 지정'(그날 DO만 보류, 2026-12-25) — 휴일 날짜 숫자는 빨갛게. 그날 기본 보류된 계획은 길게 눌러 그날만 풀기.
 /// F-024: 체크 목록 맨 아래 '하루 평가하기' 칸(자동 저장) + 평가를 쓴 날을 누르면 그 칸이 커진 말풍선(목업 '가', 2026-11-13).
 /// F-042: 오늘 목록에 '🔥 N일'(연속)·직전 놓침 강조(옅은 빨강 줄 + 문구), 두 번 연속 놓친 날은 달력 칸 오른쪽 위 빨간 점(목업 2026-11-26 "이대로").
 /// F-114: 오늘 보기의 '당일 계획 추가' 줄 오른쪽 `알림켜기`/`알림끄기`(`alarm_screen.dart`).
@@ -265,7 +265,7 @@ class _PlanScreenState extends State<PlanScreen> with WidgetsBindingObserver {
     }
   }
 
-  /// F-031 고른 평일을 휴일로 지정 ↔ 해제.
+  /// F-031 고른 날을 휴일로 지정 ↔ 해제.
   Future<void> _holiday() async {
     try {
       final ok = await s.toggleHoliday(_sel);
@@ -543,7 +543,7 @@ class _PlanScreenState extends State<PlanScreen> with WidgetsBindingObserver {
   Widget _half(ThemeData theme, DateTime d, PlanKind? kind, {required bool showDay, int? sleep}) {
     final sum = kind == null ? null : s.summary(d, kind: kind);
     final tone = sum == null ? null : _toneOf(theme, kind!, sum);
-    // F-031 휴일로 지정한 평일은 날짜 숫자를 빨갛게(색 칸 위에서는 칸 글자색 그대로).
+    // F-031 휴일로 지정한 날은 날짜 숫자를 빨갛게(색 칸 위에서는 칸 글자색 그대로).
     final fg = tone?.$2 ??
         (s.isHoliday(d)
             ? theme.colorScheme.error
@@ -633,7 +633,7 @@ class _PlanScreenState extends State<PlanScreen> with WidgetsBindingObserver {
         ),
       Row(children: [
         Expanded(child: Text(title, style: theme.textTheme.titleMedium)),
-        // F-031 평일만 — 휴가·공휴일이면 휴일로 지정해 토·일을 고른 계획을 쓴다.
+        // F-031 목록이 있는 날이면 토·일도 — 휴일로 지정하면 그날 DO만 보류된다(2026-12-25).
         if (s.canSetHoliday(_sel))
           TextButton(
             key: const ValueKey('holiday-toggle'),
@@ -692,7 +692,7 @@ class _PlanScreenState extends State<PlanScreen> with WidgetsBindingObserver {
         Text('미래 날짜는 보기만 합니다. 그날이 되면 체크할 수 있습니다.', style: theme.textTheme.bodySmall)
       else if (items != null && items.isNotEmpty)
         Text(
-            s.restHeldOn(_sel).isNotEmpty
+            s.isHoliday(_sel) || s.restHeldOn(_sel).isNotEmpty
                 ? '주말·휴일 — 보류된 계획은 길게 눌러 그날만 풀 수 있습니다'
                 : '그날 할 수 없는 계획은 길게 눌러 보류 — 개수에서 빠집니다',
             style: theme.textTheme.bodySmall

@@ -118,7 +118,7 @@ void main() {
     expect(jsonDecode(file.readAsStringSync())['do'], {'label': '1/1', 'pct': 100});
     expect((ws.writes, refreshed), (3, 3));
 
-    await s.toggleHoliday(d(8)); // 목요일 → 쉬는 날: 토·일을 고른 계획이 없어 전부 기본 보류
+    await s.toggleHoliday(d(8)); // 목요일 → 휴일: DO가 전부 보류
     await ws.idle;
     expect(jsonDecode(file.readAsStringSync())['do'], isNull);
     expect((ws.writes, refreshed), (4, 4));

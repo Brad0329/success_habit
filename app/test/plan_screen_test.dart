@@ -15,6 +15,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'alarm_fakes.dart';
+import 'old_plans_file.dart';
 import 'sleep_fakes.dart';
 import 'timer_fakes.dart';
 
@@ -42,7 +43,7 @@ class _Store extends PlanStore {
   static const _items = [PlanItem('p1', '운동'), PlanItem('p2', '회사'), PlanItem('p3', '야식', PlanKind.dont)];
   final _held = <String>{};
 
-  // F-031 휴일 — 지정한 날만 메모리에, 쉬는 날 목록은 주말 목록 고정.
+  // F-031 휴일 — 지정한 날만 메모리에(DO만 보류), 토·일 목록은 주말 목록 고정.
   static const _restItems = [PlanItem('p9', '등산'), PlanItem('p1', '운동')];
   final _holidays = <String>{};
 
@@ -50,10 +51,10 @@ class _Store extends PlanStore {
   bool isHoliday(DateTime day) => _holidays.contains(dayKey(day));
 
   @override
-  bool isRestDay(DateTime day) => isWeekend(day) || isHoliday(day);
+  bool isRestDay(DateTime day) => isWeekend(day);
 
   @override
-  bool canSetHoliday(DateTime day) => !isWeekend(day);
+  bool canSetHoliday(DateTime day) => true;
 
   @override
   Future<bool> toggleHoliday(DateTime day) async {
@@ -91,7 +92,10 @@ class _Store extends PlanStore {
   Set<String> doneOn(DateTime day) => doneDays[dayKey(day)] ?? const {};
 
   @override
-  Set<String> heldOn(DateTime day) => Set.of(_held);
+  Set<String> heldOn(DateTime day) => {
+        ..._held,
+        if (isHoliday(day)) for (final i in itemsOn(day)!) if (i.kind == PlanKind.doIt) i.id,
+      };
 
   @override
   Future<bool> toggleHold(DateTime day, String id, DateTime today) async {
@@ -281,20 +285,45 @@ void main() {
     expect(find.text("DON'T"), findsNothing);
   });
 
-  testWidgets("F-031 평일엔 '휴일로 지정' — 누르면 그날 목록이 주말 목록 / 토·일엔 단추 없음", (t) async {
-    await show(t); // 11-13 금요일
+  const holidayHint = '주말·휴일 — 보류된 계획은 길게 눌러 그날만 풀 수 있습니다';
+
+  testWidgets("F-031 '휴일로 지정' — 평일도 토·일도 단추가 있고, 누르면 그 목록 그대로 DO만 보류 + 풀기 안내", (t) async {
+    await show(t);
     final toggle = find.byKey(const ValueKey('holiday-toggle'));
-    expect(find.text('휴일로 지정'), findsOneWidget);
-    expect(find.text('등산'), findsNothing);
-    await t.tap(toggle);
+    for (final k in [13, 14, 8]) {
+      // 금 · 토(미래) · 일
+      await t.tap(day(k));
+      await t.pump();
+      final titles = [for (final e in t.widgetList<CheckboxListTile>(find.byType(CheckboxListTile))) (e.title! as Text).data];
+      expect(find.text('휴일로 지정'), findsOneWidget, reason: '$k일');
+      expect(find.text('보류'), findsNothing);
+      expect(find.text(holidayHint), findsNothing);
+      await t.tap(toggle);
+      await t.pump();
+      expect([for (final e in t.widgetList<CheckboxListTile>(find.byType(CheckboxListTile))) (e.title! as Text).data], titles);
+      expect(find.text('보류'), findsNWidgets(2));
+      expect(find.text('휴일 해제'), findsOneWidget);
+      expect(find.text(holidayHint), k == 14 ? findsNothing : findsOneWidget, reason: '미래는 보기만 한다는 안내 그대로');
+    }
+  });
+
+  testWidgets('F-031 옛 휴일(holidays만 있는 파일)은 화면에서도 옛 규칙 — 토·일 고른 계획이 나타나고 해제 단추·안내', (t) async {
+    t.view.physicalSize = const Size(800, 2400);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final file = File('${tmp.path}/plans.json');
+    writeOldPlans(file, from: '2026-11-02', weekday: ['운동'], weekendOnly: ['등산']);
+    addOldHolidays(file, ['2026-11-13']);
+    await t.pumpWidget(MaterialApp(home: PlanScreen(store: PlanStore(tmp), now: () => DateTime(2026, 11, 13, 21, 4))));
     await t.pump();
     expect(find.text('등산'), findsOneWidget);
-    expect(find.text('회사'), findsNothing);
+    expect(find.text('보류'), findsOneWidget); // 운동만
     expect(find.text('휴일 해제'), findsOneWidget);
-    await t.tap(day(14)); // 토요일
+    expect(find.text(holidayHint), findsOneWidget);
+    await t.tap(day(12)); // 평일 목요일
     await t.pump();
-    expect(toggle, findsNothing);
-    expect(find.text('등산'), findsOneWidget);
+    expect(find.text('등산'), findsNothing);
+    expect(find.text('휴일로 지정'), findsOneWidget);
   });
 
   testWidgets('미래 날짜는 평가 칸 없음', (t) async {
