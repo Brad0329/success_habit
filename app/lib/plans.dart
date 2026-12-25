@@ -7,11 +7,13 @@
 /// F-026 항목마다 종류(`kind`: do·dont). 키가 없는 옛 항목은 DO.
 /// F-026 바뀜(2026-11-24): `dont_default_from` 이후 DON'T는 기본 지킴 — 누르면 `missed`(어김). 그 전 날은 옛 규칙(체크 = 지킴).
 /// F-031 평일·주말(휴일) 나누기 — 이력 칸의 `weekend`(주말에 하는 id, 주말 순서)가 있으면 나눈 칸.
-/// 쉬는 날(토·일·`holidays`) 목록 = 주말 계획 + 그 밖의 평일 계획(기본 보류 — `released`로 그날만 풀 수 있다),
+/// 쉬는 날(토·일·옛 휴일) 목록 = 주말 계획 + 그 밖의 평일 계획(기본 보류 — `released`로 그날만 풀 수 있다),
 /// 평일 목록 = `weekday`가 true인 항목. `weekend`가 없는 옛 칸은 모든 날 같은 목록(지난 날 그대로).
 /// F-105 요일을 고른 항목(`days`)은 그 요일에만 — 토·일을 골랐으면 그날 보류 없이.
 /// F-108(2026-12-01) 설정은 목록 하나 — `weekday`·`weekend`는 저장할 때 요일에서 계산한다. 위 나누기 규칙은 지난 날과
-/// 휴일로 지정한 평일(토·일을 고른 계획이 나타나고 나머지 그 요일 계획은 기본 보류)에 쓰인다.
+/// 옛 휴일(토·일을 고른 계획이 나타나고 나머지 그 요일 계획은 기본 보류)에 쓰인다.
+/// F-031 바뀜(2026-12-25) 휴일은 어느 날이든 지정한다 — 그 요일 목록 그대로에 DO만 기본 보류(`holidays_do_held`에도 적힌 날).
+/// `holidays`에만 있는 날 = 그 전에 지정한 옛 휴일(평일뿐) — 옛 규칙 그대로.
 /// F-106 당일 계획(`oneday`, 날짜 → 항목)은 그날 목록에만 — 달력·위젯 숫자에는 들고 통계·연속은 [PlanStore.isOneDay]로 뺀다.
 /// 로그에는 계획 이름을 남기지 않는다 — 건수만.
 /// F-024 하루 평가는 같은 폴더의 `reviews.json`(날짜 → 글). 로그에는 글자 수만.
@@ -189,8 +191,9 @@ class PlanStore extends ChangeNotifier {
   final _versions = <_Version>[];
   final _done = <String, Set<String>>{};
   final _held = <String, Set<String>>{}; // F-025 보류 — 날짜 → 항목 id
-  final _released = <String, Set<String>>{}; // F-031 쉬는 날 그날만 푼 평일 계획 — 날짜 → 항목 id
-  final _holidays = <String>{}; // F-031 휴일로 지정한 평일
+  final _released = <String, Set<String>>{}; // F-031 기본 보류(쉬는 날·휴일 DO)에서 그날만 푼 계획 — 날짜 → 항목 id
+  final _holidays = <String>{}; // F-031 휴일로 지정한 날
+  final _doHeldHolidays = <String>{}; // F-031 바뀜: 그중 DO만 보류하는 새 휴일(0건이면 파일에 키 없음)
   final _identities = <String>[]; // F-039 정체성 문장(지금 값만, 0개면 파일에 키 없음)
   final _videos = <String, String>{}; // F-103 계획 id → 도움 동영상 링크(지금 값만, 0건이면 파일에 키 없음)
   final _oneday = <String, List<PlanItem>>{}; // F-106 날짜 → 당일 계획(0건이면 파일에 키 없음)
@@ -227,6 +230,8 @@ class PlanStore extends ChangeNotifier {
       ((j['released'] as Map?) ?? const {})
           .forEach((k, v) => _released[k as String] = {for (final id in v as List) id as String});
       _holidays.addAll([for (final k in (j['holidays'] as List?) ?? const []) k as String]);
+      // F-031 바뀜: 키가 없는 옛 파일 = 0건(모두 옛 휴일). 문자열 목록이 아니면 캐스트가 던져 깨진 파일로 본다.
+      _doHeldHolidays.addAll([for (final k in (j['holidays_do_held'] as List?) ?? const []) k as String]);
       // F-026 바뀜: 키가 없는 옛 파일 = 모든 날 옛 규칙(체크한 DON'T만 지킴).
       _dontFrom = j['dont_default_from'] as String?;
       ((j['missed'] as Map?) ?? const {})
@@ -249,6 +254,7 @@ class PlanStore extends ChangeNotifier {
       _held.clear();
       _released.clear();
       _holidays.clear();
+      _doHeldHolidays.clear();
       _dontFrom = null;
       _missed.clear();
       _identities.clear();
@@ -267,11 +273,11 @@ class PlanStore extends ChangeNotifier {
   }
 
   /// 그날 [v] 칸의 (하는 항목, 기본 보류 항목) — F-031 평일·쉬는 날 규칙 + F-105 요일.
-  /// 요일을 고른 평일 계획은 고른 토·일에 보류 없이 주말 계획 다음에 온다(휴일로 지정한 평일은 기본 보류).
+  /// 요일을 고른 평일 계획은 고른 토·일에 보류 없이 주말 계획 다음에 온다(옛 휴일은 기본 보류).
   (List<PlanItem>, List<PlanItem>) _dayLists(_Version v, DateTime day) {
     if (v.weekend == null) return ([for (final i in v.items) if (i.appearsOn(day)) i], const []);
     if (!isRestDay(day)) return ([for (final i in v.items) if (i.weekday && i.appearsOn(day)) i], const []);
-    // F-108 휴일로 지정한 평일엔 토·일을 고른 계획이 그 요일을 안 골랐어도 나타난다.
+    // F-108 옛 휴일(평일)엔 토·일을 고른 계획이 그 요일을 안 골랐어도 나타난다.
     final active = [
       for (final i in _weekendOf(v))
         if (i.appearsOn(day) || (!isWeekend(day) && i.days!.any(_isRestNumber))) i,
@@ -293,14 +299,14 @@ class PlanStore extends ChangeNotifier {
     return null;
   }
 
-  /// F-031 쉬는 날인가 — 토·일이거나 휴일로 지정한 날.
-  bool isRestDay(DateTime day) => isWeekend(day) || _holidays.contains(dayKey(day));
+  /// F-031 쉬는 날 목록 규칙([_dayLists])을 쓰는 날인가 — 토·일이거나 옛 휴일. 새 휴일은 그 요일 목록 그대로다.
+  bool isRestDay(DateTime day) => isWeekend(day) || (isHoliday(day) && !_doHeldHolidays.contains(dayKey(day)));
 
-  /// F-031 휴일로 지정한 평일인가.
+  /// F-031 휴일로 지정한 날인가(옛 휴일·새 휴일 모두).
   bool isHoliday(DateTime day) => _holidays.contains(dayKey(day));
 
-  /// F-031 그날을 휴일로 지정·해제할 수 있나 — 평일(월~금)이고 그날 목록이 나뉜 칸일 때만.
-  bool canSetHoliday(DateTime day) => !broken && !isWeekend(day) && _versionOn(day)?.weekend != null;
+  /// F-031 그날을 휴일로 지정·해제할 수 있나 — 그날 목록이 있으면 어느 날이든(2026-12-25).
+  bool canSetHoliday(DateTime day) => !broken && itemsOn(day) != null;
 
   /// 그날의 목록. 첫 목록을 넣기 전 날짜면 null("계획 없음").
   /// F-031 나눈 칸이면 평일 = 평일 계획, 쉬는 날 = 주말 계획 + 그 밖의 평일 계획(뒤쪽, 기본 보류).
@@ -321,6 +327,13 @@ class PlanStore extends ChangeNotifier {
     final v = _versionOn(day);
     if (v == null) return const {};
     return {for (final i in _dayLists(v, day).$2) i.id};
+  }
+
+  /// F-031 바뀜: 새 휴일에 보류로 시작하는 항목 id — 그날 목록의 DO 전부(당일 계획도). 새 휴일이 아니면 빈 집합.
+  /// 통계가 직접 보류와 같이 세므로 쉬는 날 기본 보류([_defaultHeldOn])와 섞지 않는다.
+  Set<String> _holidayHeldOn(DateTime day) {
+    if (!isHoliday(day) || !_doHeldHolidays.contains(dayKey(day))) return const {};
+    return {for (final i in itemsOn(day) ?? const <PlanItem>[]) if (i.kind == PlanKind.doIt) i.id};
   }
 
   /// 그날 체크한 항목 id(그날 목록에 있고 보류가 아닌 것만).
@@ -378,13 +391,13 @@ class PlanStore extends ChangeNotifier {
     notifyListeners(); // 파일을 쓰는 public 함수는 모두 알린다(plan_store_notify_test 등록부)
   }
 
-  /// F-025 그날 보류한 항목 id(그날 목록에 있는 것만). F-031 기본 보류 중 그날 푼 것은 뺀다.
+  /// F-025 그날 보류한 항목 id(그날 목록에 있는 것만). F-031 기본 보류·휴일 DO 보류 중 그날 푼 것은 뺀다.
   Set<String> heldOn(DateTime day) {
     final released = _released[dayKey(day)] ?? const <String>{};
-    return _onList(day, _held).union(_defaultHeldOn(day).difference(released));
+    return _onList(day, _held).union(_defaultHeldOn(day).union(_holidayHeldOn(day)).difference(released));
   }
 
-  /// 그날 '해야 한 날'인 항목 id — 목록에 있고 보류(직접 보류·쉬는 날 기본 보류 중 안 푼 것)가 아닌 것. 계획 없는 날은 빈 집합.
+  /// 그날 '해야 한 날'인 항목 id — 목록에 있고 보류(직접 보류, 쉬는 날 기본 보류·휴일 DO 보류 중 안 푼 것)가 아닌 것. 계획 없는 날은 빈 집합.
   /// 연속(F-042·F-043)과 통계(F-037)가 이것 하나로 판정한다(Phase 007 B7, one_rule_test).
   Set<String> dueOn(DateTime day) {
     final items = itemsOn(day);
@@ -394,6 +407,7 @@ class PlanStore extends ChangeNotifier {
   }
 
   /// F-037 쉬는 날 기본 보류로 남아 있는 평일 계획 id(그날 푼 것은 뺀다) — 통계는 이것을 해야 한 날·보류 어느 쪽에도 안 센다.
+  /// 새 휴일의 DO 보류는 여기 없다 — 직접 보류와 같이 센다(2026-12-25).
   Set<String> restHeldOn(DateTime day) =>
       _defaultHeldOn(day).difference(_released[dayKey(day)] ?? const <String>{});
 
@@ -544,12 +558,20 @@ class PlanStore extends ChangeNotifier {
     return null;
   }
 
-  /// F-031 그날을 휴일로 지정·해제한다. [canSetHoliday]가 아니면 false(쓰기 0). 지정하면 true를 돌려준 뒤 그날은 쉬는 날.
+  /// F-031 그날을 휴일로 지정·해제한다. [canSetHoliday]가 아니면 false(쓰기 0). 지정은 늘 새 휴일(DO만 보류)로.
+  /// 그날만 푼 기록은 지워 다시 지정하면 모두 보류에서 시작한다 — 지난 주말의 쉬는 날 기본 보류를 푼 것은 남긴다.
   Future<bool> toggleHoliday(DateTime day) async {
     if (!canSetHoliday(day)) return false;
     final k = dayKey(day);
     final on = !_holidays.remove(k);
-    if (on) _holidays.add(k);
+    final wasDoHeld = _doHeldHolidays.remove(k);
+    if (on) {
+      _holidays.add(k);
+      _doHeldHolidays.add(k);
+    }
+    final released = _released.putIfAbsent(k, () => <String>{});
+    final dropped = released.difference(_defaultHeldOn(day)); // 바꾼 뒤의 규칙으로 — 옛 휴일을 해제하면 푼 기록도 지운다
+    released.removeAll(dropped);
     try {
       await _write();
     } on Object {
@@ -558,6 +580,12 @@ class PlanStore extends ChangeNotifier {
       } else {
         _holidays.add(k);
       }
+      if (wasDoHeld) {
+        _doHeldHolidays.add(k);
+      } else {
+        _doHeldHolidays.remove(k);
+      }
+      released.addAll(dropped);
       rethrow;
     }
     logInfo('휴일 ${on ? '지정' : '해제'}: $k');
@@ -623,32 +651,32 @@ class PlanStore extends ChangeNotifier {
   }
 
   /// F-025 보류를 켜고 끈다. 켜면 그날 체크는 풀린다. 거부 조건은 [toggle]과 같다(쓰기 0).
-  /// F-031 쉬는 날의 기본 보류 항목은 그날만 풀기(`released`) ↔ 다시 보류.
+  /// F-031 쉬는 날의 기본 보류·휴일 DO 보류 항목은 그날만 풀기(`released`) ↔ 다시 보류 — 직접 보류도 겹쳐 있으면 함께 푼다.
   Future<bool> toggleHold(DateTime day, String id, DateTime today) async {
     if (!_canMark(day, id, today)) return false;
     final k = dayKey(day);
-    final byDefault = _defaultHeldOn(day).contains(id);
-    final held = (byDefault ? _released : _held).putIfAbsent(k, () => <String>{});
-    final done = _done.putIfAbsent(k, () => <String>{});
-    // 기본 보류 항목은 `released`에 있으면 풀린 상태 — 빼면 다시 보류(on).
-    final removed = held.remove(id);
-    final on = byDefault ? removed : !removed;
-    final wasDone = on && done.remove(id);
-    // F-026 바뀜: 어긴 DON'T를 보류하면 어김도 풀린다 — 보류를 풀면 다시 기본 지킴.
-    final missed = _missed[k];
-    final wasMissed = on && (missed?.remove(id) ?? false);
-    if (!removed) held.add(id);
+    final byDefault = _defaultHeldOn(day).contains(id) || _holidayHeldOn(day).contains(id);
+    final on = !heldOn(day).contains(id);
+    final undo = <void Function()>[]; // 실제로 바뀐 집합만
+    void put(Map<String, Set<String>> byDay, bool want) {
+      final ids = byDay.putIfAbsent(k, () => <String>{});
+      if (want ? ids.add(id) : ids.remove(id)) undo.add(() => want ? ids.remove(id) : ids.add(id));
+    }
+
+    // 기본 보류 항목은 `released`에 있으면 풀린 상태 — 빼면 다시 보류.
+    if (byDefault) put(_released, !on);
+    if (!byDefault || !on) put(_held, on);
+    if (on) {
+      put(_done, false);
+      put(_missed, false); // F-026 바뀜: 어긴 DON'T를 보류하면 어김도 풀린다 — 보류를 풀면 다시 기본 지킴.
+    }
     try {
       await _write();
     } on Object {
       // 되돌리고 다시 던진다 — 화면이 실패를 알린다(로그는 _write가 남김).
-      if (removed) {
-        held.add(id);
-      } else {
-        held.remove(id);
+      for (final u in undo) {
+        u();
       }
-      if (wasDone) done.add(id);
-      if (wasMissed) missed!.add(id);
       rethrow;
     }
     notifyListeners(); // 홈 화면 위젯이 알림으로 다시 쓴다(Phase 007 A1)
@@ -785,6 +813,7 @@ class PlanStore extends ChangeNotifier {
             if (e.value.isNotEmpty) e.key: e.value.toList()..sort(),
         },
         'holidays': _holidays.toList()..sort(),
+        if (_doHeldHolidays.isNotEmpty) 'holidays_do_held': _doHeldHolidays.toList()..sort(),
         if (_dontRestFrom != null) 'dont_rest_from': _dontRestFrom,
         if (_dontFrom != null) 'dont_default_from': _dontFrom,
         'missed': {

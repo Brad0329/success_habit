@@ -38,3 +38,9 @@ void writeOldPlans(
     if (dontRest) 'dont_rest_from': from,
   }));
 }
+
+/// 2026-12-25 전 앱이 휴일로 지정한 파일로 만든다 — [file]의 `holidays`에만 [days](`yyyy-mm-dd`)를 적는다(`holidays_do_held` 없음).
+void addOldHolidays(File file, List<String> days) {
+  final j = jsonDecode(file.readAsStringSync()) as Map<String, Object?>;
+  file.writeAsStringSync(jsonEncode({...j, 'holidays': days}));
+}

@@ -77,6 +77,36 @@ void main() {
     expect(row(planStats(s, d(9), d(11), d(11)).current.single), ('운동', 0, 2, 0));
   });
 
+  test('옛 휴일(holidays만 있는 파일)의 기본 보류는 안 세고, 그날 푼 날은 해야 한 날에 든다', () async {
+    writeOldPlans(File('${tmp.path}/plans.json'), from: '2026-10-05', weekday: ['운동']);
+    addOldHolidays(File('${tmp.path}/plans.json'), ['2026-10-07']);
+    final s = PlanStore(tmp);
+    expect(row(planStats(s, d(5), d(9), d(9)).current.single), ('운동', 0, 4, 0));
+    await s.toggleHold(d(7), 'p1', d(9));
+    expect(row(planStats(PlanStore(tmp), d(5), d(9), d(9)).current.single), ('운동', 0, 5, 0));
+  });
+
+  test('새 휴일(F-031 바뀜): 보류된 DO는 직접 보류와 같이 보류 N일, 풀고 체크하면 해야 한 날 1·성공 1, 연속은 안 끊김', () async {
+    final s = PlanStore(tmp, now: () => d(11));
+    await s.saveItems([(null, '운동', PlanKind.doIt), (null, '독서', PlanKind.doIt), (null, '야식', PlanKind.dont)], d(5));
+    final run = idOf(s, '운동'), read = idOf(s, '독서');
+    for (final k in [8, 9, 11]) {
+      await s.toggle(d(k), run, d(11));
+    }
+    await s.toggleHoliday(d(7)); // 수
+    await s.toggleHoliday(d(10)); // 토
+    await s.toggleHold(d(8), read, d(11)); // 독서는 직접 보류 하루 더
+    final r = PlanStore(tmp, now: () => d(11));
+    expect([for (final x in planStats(r, d(7), d(11), d(11)).current) row(x)],
+        [('운동', 3, 3, 2), ('독서', 0, 2, 3), ('야식', 0, 5, 0)]);
+    expect(planStreaks(r, d(11)).today[run], (streak: 3, misses: 0)); // 8·9·11 — 토요일 휴일은 건너뛴다
+    await r.toggleHold(d(7), run, d(11));
+    await r.toggle(d(7), run, d(11));
+    final again = PlanStore(tmp, now: () => d(11));
+    expect(row(planStats(again, d(7), d(7), d(11)).current.first), ('운동', 1, 1, 0));
+    expect(planStreaks(again, d(11)).today[run], (streak: 4, misses: 0));
+  });
+
   test("DON'T는 DON'T 합계로, DO와 섞이지 않는다", () async {
     final s = PlanStore(tmp);
     await s.saveItems([(null, '운동', PlanKind.doIt), (null, '야식', PlanKind.dont)], d(5));

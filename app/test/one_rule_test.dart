@@ -10,6 +10,8 @@ import 'package:chaerok/plans.dart';
 import 'package:chaerok/weekday.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'old_plans_file.dart';
+
 /// lib/*.dart에서 [pattern]이 든 줄을 '파일:줄'로.
 List<String> _libHits(RegExp pattern) => [
       for (final f in Directory('lib').listSync().whereType<File>().where((f) => f.path.endsWith('.dart')))
@@ -58,11 +60,16 @@ void main() {
     expect(s.dueOn(d(6)), {night});
     await s.saveDays(run, {1, 2, 3, 4, 5}, d(5));
     expect(s.dueOn(d(10)), {night}); // 토요일 — 안 고른 요일엔 목록에 없다
-    await s.toggleHoliday(d(9)); // 금요일을 휴일로 — 토·일을 안 고른 것은 기본 보류
-    expect(s.dueOn(d(9)), {night});
-    await s.toggleHold(d(9), run, d(10)); // 그날만 풀기
-    expect(s.dueOn(d(9)), {run, night});
     expect(s.dueOn(d(4)), isEmpty);
+    await s.toggleHoliday(d(8)); // 목요일을 새 휴일로 — DO만 보류
+    expect(s.dueOn(d(8)), {night});
+    await s.toggleHold(d(8), run, d(10)); // 그날만 풀기
+    expect(s.dueOn(d(8)), {run, night});
+    addOldHolidays(File('${tmp.path}/plans.json'), ['2026-10-09']); // 금요일이 옛 휴일 — 토·일을 안 고른 것은 기본 보류
+    final old = PlanStore(tmp, now: () => d(10));
+    expect(old.dueOn(d(9)), {night});
+    await old.toggleHold(d(9), run, d(10)); // 그날만 풀기
+    expect(old.dueOn(d(9)), {run, night});
   });
 
   // ---- Phase 007 B11: 복사된 작은 날짜 함수 — 하루로 자르기·일요일 시작 주·미래 판정·날짜 글 ----
