@@ -51,7 +51,7 @@ void main() {
     expect(activity, contains('call.argument<Int>(TimerReceiver.KEY_INDEX)'));
     expect(activity, contains('call.argument<Int>(TimerReceiver.KEY_SECONDS)'));
     // state가 돌려주는 맵의 키 셋
-    final state = RegExp(r'return mapOf\(([\s\S]*?)\)\n').firstMatch(receiver)?.group(1);
+    final state = RegExp(r'return mapOf\(([\s\S]*?)\)\r?\n').firstMatch(receiver)?.group(1);
     expect(state, isNotNull);
     final keys = {for (final m in RegExp(r'(KEY_\w+) to').allMatches(state!)) m.group(1)!};
     expect(keys, {'KEY_INDEX', 'KEY_SECONDS', 'KEY_REMAINING'});
